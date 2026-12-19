@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OpenCastingFaces metadata.jsonl record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id", "identityVersion", "heritageGroup", "ethnicityRegion", "eraAesthetic",
+    "skinFinish", "makeupTier", "hairColor", "hairStyle", "eyeColor", "archetype",
+    "geometry", "license", "hfFilePath", "sha256"
+  ],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
+    "identityVersion": { "type": "integer", "minimum": 1 },
+    "heritageGroup": {
+      "enum": [
+        "east_asian", "slavic_eastern_europe", "italian_mediterranean",
+        "classic_70s_80s_western", "eurasian_mixed"
+      ]
+    },
+    "ethnicityRegion": { "$ref": "#/$defs/tag" },
+    "eraAesthetic": { "$ref": "#/$defs/tag" },
+    "skinFinish": { "$ref": "#/$defs/tag" },
+    "makeupTier": { "$ref": "#/$defs/tag" },
+    "hairColor": { "$ref": "#/$defs/tag" },
+    "hairStyle": { "$ref": "#/$defs/tag" },
+    "eyeColor": { "$ref": "#/$defs/tag" },
+    "archetype": { "$ref": "#/$defs/tag" },
+    "geometry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["iodRatio", "eyeXRatio", "eyeYRatio", "faceHRatio", "bboxAspectWH", "headRollDeg"],
+      "properties": {
+        "iodRatio": { "$ref": "#/$defs/ratio" },
+        "eyeXRatio": { "$ref": "#/$defs/ratio" },
+        "eyeYRatio": { "$ref": "#/$defs/ratio" },
+        "faceHRatio": { "$ref": "#/$defs/ratio" },
+        "bboxAspectWH": { "type": "number", "exclusiveMinimum": 0 },
+        "headRollDeg": { "type": "number", "minimum": -90, "maximum": 90 }
+      }
+    },
+    "license": { "const": "CC-BY-4.0" },
+    "hfFilePath": { "type": "string", "pattern": "^([A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\\.png$" },
+    "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" }
+  },
+  "$defs": {
+    "tag": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+    "ratio": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }
+  }
+}
