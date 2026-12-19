@@ -146,6 +146,14 @@ Each line in `metadata.jsonl` is a flat JSON object validated against `schema/me
 | `hfFilePath` | `string` | Relative `.png` path inside the release archive and Hugging Face dataset mirror. |
 | `sha256` | `64-char hex` | Required SHA-256 checksum of the lossless PNG file (`^[a-fA-F0-9]{64}$`). |
 
+## Related Project
+
+Generating video with a locked character? See
+**[muse-video-prompts-hub](https://github.com/joguray821/muse-video-prompts-hub)** —
+Muse Video prompts with their example clips (Muse Video 2.0 & 1.0),
+searchable gallery, updated daily. Pair a portrait from this dataset as
+the face reference with a character-consistency prompt from the gallery.
+
 ## Full Platform
 
 Need the full 1,500-character virtual casting archive (1,500 active fictional models with 4,500+ natural-light lookbooks) or 1-click consistent-face generation in your browser without a GPU? Try **[VibeGenLab](https://vibegenlab.com/en/)** (1 free daily try without login, +3 daily runs with minimal Google `openid` sign-in).
