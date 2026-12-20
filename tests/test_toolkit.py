@@ -1,4 +1,4 @@
-"""Offline toolkit checks and distribution checks for OpenCastingFaces v1.0.0."""
+"""Offline toolkit checks and distribution checks for OpenCastingFaces v2.0.0."""
 import base64
 import hashlib
 import io
@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from copy import deepcopy
 from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
@@ -25,6 +26,9 @@ import eval_identity_sface as sface
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
 )
+JPEG = b"\xff\xd8\xff\xe0overview\xff\xd9"
+SHEETS = {"face01": "FACE-01", "body01": "BODY-01", "hair01": "HAIR-01"}
+PACKS = {"portraits": 160, "lock-cards-raw": 480, "lock-cards-labeled": 480, "overviews": 160}
 ROW = {
     "id": "N0001", "identityVersion": 2, "heritageGroup": "east_asian",
     "ethnicityRegion": "east_asian_jp", "eraAesthetic": "modern_editorial",
@@ -34,6 +38,18 @@ ROW = {
                  "bboxAspectWH": .73, "headRollDeg": -1.25},
     "license": "CC-BY-4.0", "hfFilePath": "portraits/N0001/v2.png",
     "sha256": hashlib.sha256(PNG).hexdigest(),
+    "lockCards": {
+        "standard": "texture-v3",
+        "overview": {"hfFilePath": "lock-cards/overviews/N0001_LOCK-SHEET_overview.jpg",
+                     "sha256": hashlib.sha256(JPEG).hexdigest()},
+        "sheets": {key: {
+            "rawPath": f"lock-cards/raw/N0001_{tag}_raw.png",
+            "rawSha256": hashlib.sha256(PNG + tag.encode()).hexdigest(),
+            "cardPath": f"lock-cards/cards/N0001_{tag}_card.png",
+            "cardSha256": hashlib.sha256(PNG + tag.encode() + b"card").hexdigest(),
+            "width": 1536, "height": 1024, "sfaceMain": 0.8, "sfaceMin": 0.7, "status": "PASS",
+        } for key, tag in SHEETS.items()},
+    },
 }
 
 
@@ -67,6 +83,33 @@ class MetadataTests(unittest.TestCase):
                                    ("faceHRatio", .345, .415), ("bboxAspectWH", .69, .79),
                                    ("headRollDeg", -2.5, 2.5)):
                 self.assertTrue(low <= row["geometry"][key] <= high, (row["id"], key))
+
+    def test_v1_fields_and_order_are_unchanged(self):
+        rows = list(map(json.loads, (ROOT / "metadata.jsonl").read_bytes().splitlines()))
+        for row in rows:
+            del row["lockCards"]
+            self.assertEqual(len(row), 15)
+        original = "".join(json.dumps(row, separators=(",", ":")) + "\n" for row in rows)
+        self.assertEqual(hashlib.sha256(original.encode()).hexdigest(),
+                         "e686cb2210174dec647e6f31b7ba7c63eade322fc0d662721413a10269418a08")
+
+    def test_all_lock_cards(self):
+        digests = set()
+        for row in map(json.loads, (ROOT / "metadata.jsonl").read_bytes().splitlines()):
+            uid, lock = row["id"], row["lockCards"]
+            self.assertEqual(lock["standard"], "texture-v3")
+            self.assertEqual(lock["overview"]["hfFilePath"], f"lock-cards/overviews/{uid}_LOCK-SHEET_overview.jpg")
+            digests.update([row["sha256"], lock["overview"]["sha256"]])
+            self.assertEqual(lock["sheets"].keys(), SHEETS.keys())
+            for key, tag in SHEETS.items():
+                sheet = lock["sheets"][key]
+                self.assertEqual(sheet["rawPath"], f"lock-cards/raw/{uid}_{tag}_raw.png")
+                self.assertEqual(sheet["cardPath"], f"lock-cards/cards/{uid}_{tag}_card.png")
+                self.assertEqual((sheet["width"], sheet["height"], sheet["status"]), (1536, 1024, "PASS"))
+                for field in ("sfaceMain", "sfaceMin"):
+                    self.assertTrue(-1 <= sheet[field] <= 1)
+                digests.update([sheet["rawSha256"], sheet["cardSha256"]])
+        self.assertEqual(len({d.lower() for d in digests}), 1280)
 
     def test_schema_contract(self):
         self.assertEqual(self.schema["$schema"], "https://json-schema.org/draft/2020-12/schema")
@@ -126,6 +169,30 @@ for item in invalid:
             ("geometry", dict(ROW["geometry"], headRollDeg=-91)),
         )]
         invalid.extend({k: v for k, v in ROW.items() if k != key} for key in ROW)
+        lock = ROW["lockCards"]
+        for path in ((), ("overview",), ("sheets",), ("sheets", "face01")):
+            obj = lock
+            for part in path:
+                obj = obj[part]
+            for field in (*obj, "extra"):
+                item = deepcopy(ROW)
+                target = item["lockCards"]
+                for part in path:
+                    target = target[part]
+                if field == "extra":
+                    target[field] = True
+                else:
+                    del target[field]
+                invalid.append(item)
+        invalid.append(dict(ROW, lockCards=dict(lock, standard="texture-v2")))
+        for field, value in (("hfFilePath", "../a.jpg"), ("hfFilePath", "a.png"), ("sha256", "f" * 63)):
+            invalid.append(dict(ROW, lockCards=dict(lock, overview=dict(lock["overview"], **{field: value}))))
+        for field, value in (("rawPath", "a/../b.png"), ("cardPath", "/a.png"), ("cardPath", "a.jpg"),
+                             ("rawSha256", "z" * 64), ("cardSha256", "f" * 65), ("width", 0), ("height", 1.5),
+                             ("sfaceMain", 1.01), ("sfaceMin", -1.01), ("sfaceMain", "0.9"), ("status", "FAIL")):
+            item = deepcopy(ROW)
+            item["lockCards"]["sheets"]["hair01"][field] = value
+            invalid.append(item)
         import importlib.util
         executable = sys.executable if importlib.util.find_spec("jsonschema") else "python3"
         records = list(map(json.loads, (ROOT / "metadata.jsonl").read_bytes().splitlines()))
@@ -323,6 +390,132 @@ class DownloadTests(unittest.TestCase):
         data.seek(0)
         return data
 
+    def test_full_manifest_dry_run_counts(self):
+        for pack, count in {**PACKS, "all": 1280}.items():
+            with self.subTest(pack=pack), patch.object(download, "urlopen") as fetch, \
+                    redirect_stdout(io.StringIO()) as out:
+                download.main(["--metadata", str(ROOT / "metadata.jsonl"), "--assets", pack, "--dry-run"])
+                result = json.loads(out.getvalue())
+                self.assertEqual(result["count"], 160)
+                self.assertEqual(result["fileCount"], count)
+                self.assertEqual(len(set(result["files"])), count)
+                fetch.assert_not_called()
+
+    def test_github_download_every_mode(self):
+        bodies = {
+            "portraits": {ROW["hfFilePath"]: PNG},
+            "lock-cards-raw": {f"lock-cards/raw/N0001_{tag}_raw.png": PNG + tag.encode()
+                               for tag in SHEETS.values()},
+            "lock-cards-labeled": {f"lock-cards/cards/N0001_{tag}_card.png": PNG + tag.encode() + b"card"
+                                   for tag in SHEETS.values()},
+            "overviews": {ROW["lockCards"]["overview"]["hfFilePath"]: JPEG},
+        }
+        for mode in (*PACKS, "all"):
+            packs = list(PACKS) if mode == "all" else [mode]
+            urls = [f"https://github.com/A/B/releases/download/v2.0.0/OpenCastingFaces-v2.0.0-{p}-{PACKS[p]}.zip"
+                    for p in packs]
+            archives = [self.archive(bodies[p].items()) for p in packs]
+            target = self.out / mode
+            with self.subTest(mode=mode), patch.object(download, "urlopen", side_effect=archives) as fetch, \
+                    redirect_stdout(io.StringIO()) as out:
+                download.main(self.args + ["--github-release", "A/B", "--assets", mode, "--output", str(target),
+                                           "--heritage", "east_asian", "--limit", "1"])
+                self.assertEqual([call.args[0] for call in fetch.call_args_list], urls)
+                expected = {name: body for p in packs for name, body in bodies[p].items()}
+                self.assertEqual(json.loads(out.getvalue()), {
+                    "assets": mode, "source": "github", "repo": "A/B", "dryRun": False,
+                    "count": 1, "fileCount": len(expected), "files": list(expected),
+                })
+                self.assertEqual({p.relative_to(target).as_posix(): p.read_bytes()
+                                  for p in target.rglob("*") if p.is_file()}, expected)
+
+    def test_hf_all_http_and_hub(self):
+        self.manifest.write_text(self.lines[1])
+        files = {ROW["hfFilePath"]: PNG, ROW["lockCards"]["overview"]["hfFilePath"]: JPEG}
+        for tag in SHEETS.values():
+            files[f"lock-cards/raw/N0001_{tag}_raw.png"] = PNG + tag.encode()
+            files[f"lock-cards/cards/N0001_{tag}_card.png"] = PNG + tag.encode() + b"card"
+        prefix = "https://huggingface.co/datasets/VibeGenLab/OpenCastingFaces/resolve/main/"
+
+        def fetch(url, timeout):
+            self.assertTrue(url.startswith(prefix))
+            return io.BytesIO(files[url[len(prefix):]])
+
+        def cached(repo_id, filename, repo_type):
+            self.assertEqual((repo_id, repo_type), ("VibeGenLab/OpenCastingFaces", "dataset"))
+            cache = self.root / "cache"
+            cache.write_bytes(files[filename])
+            return str(cache)
+
+        for use_hub in (False, True):
+            hub = Mock()
+            hub.hf_hub_download.side_effect = cached
+            with self.subTest(use_hub=use_hub), patch.dict(sys.modules, {"huggingface_hub": hub}), \
+                    patch.object(download, "urlopen", side_effect=fetch) as http, redirect_stdout(io.StringIO()) as out:
+                download.main(self.args + ["--source", "hf", "--assets", "all"] + (["--use-hub"] if use_hub else []))
+                result = json.loads(out.getvalue())
+                self.assertEqual((result["source"], result["count"], result["fileCount"]), ("hf", 1, 8))
+                self.assertEqual({p: (self.out / p).read_bytes() for p in result["files"]}, files)
+                self.assertEqual((http.call_count, hub.hf_hub_download.call_count), (0, 8) if use_hub else (8, 0))
+
+    def test_single_zip_url_is_never_used_for_all(self):
+        url = "https://example.invalid/cards.zip?signature=example"
+        name = ROW["lockCards"]["overview"]["hfFilePath"]
+        with patch.object(download, "urlopen", return_value=self.archive([(name, JPEG)])) as fetch, \
+                redirect_stdout(io.StringIO()) as out:
+            args = self.args + ["--github-release", url, "--limit", "1", "--assets"]
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                download.main(args + ["all", "--dry-run"])
+            fetch.assert_not_called()
+            download.main(args + ["overviews"])
+            fetch.assert_called_once_with(url, timeout=60)
+            self.assertEqual(json.loads(out.getvalue())["repo"], url.split("?")[0])
+            self.assertEqual((self.out / name).read_bytes(), JPEG)
+
+    def test_bad_signatures_and_digests_do_not_replace_files(self):
+        for ext, good, wrong in (("jpg", JPEG, PNG), ("png", PNG, JPEG)):
+            target = self.root / f"old.{ext}"
+            target.write_bytes(b"previous")
+            for body, expected, message in ((wrong, wrong, "signature"), (good + b"x", good, "SHA-256")):
+                with self.assertRaisesRegex(ValueError, message):
+                    download.verified_copy(io.BytesIO(body), target, hashlib.sha256(expected).hexdigest())
+                self.assertEqual(target.read_bytes(), b"previous")
+
+    def test_overview_entry_count_and_limits(self):
+        name = ROW["lockCards"]["overview"]["hfFilePath"]
+        self.assertEqual(download.MAX_FILE_SIZE, 32 * 1024**2)
+        with self.assertWarns(UserWarning):
+            duplicate = self.archive([(name, JPEG)] * 2)
+        for data in (duplicate, self.archive([]), self.archive([(name, JPEG + b"x")]),
+                     self.archive([(name, PNG)]), self.archive([(name, JPEG[:2] + b"z" + JPEG[3:])])):
+            with patch.object(download, "MAX_FILE_SIZE", len(JPEG)), patch.object(download, "urlopen", return_value=data), \
+                    redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                download.main(self.args + ["--assets", "overviews", "--limit", "1"])
+            self.assertFalse((self.out / name).exists())
+        with patch.object(download, "MAX_FILE_SIZE", len(JPEG)), \
+                patch.object(download, "urlopen", return_value=io.BytesIO(JPEG + b"x")), \
+                redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+            download.main(self.args + ["--assets", "overviews", "--limit", "1", "--source", "hf"])
+        self.assertIn("Oversized", err.getvalue())
+
+    def test_unsafe_or_unapproved_lock_cards_rejected_before_download(self):
+        for field, value in (("rawPath", "../x.png"), ("cardPath", "a/../b.png"), ("cardPath", "x.jpg"),
+                             ("rawPath", "a\\b.png"), ("cardPath", "x.png\n"), ("rawSha256", "a" * 63),
+                             ("cardSha256", None), ("status", "HOLD"), ("standard", "texture-v2"),
+                             ("hfFilePath", "/b.jpg"), ("hfFilePath", "x.png"), ("sha256", "x" * 64),
+                             ("hfFilePath", "a/../b.jpg"), ("cardPath", "PORTRAITS/N0001/v2.png")):
+            item = deepcopy(ROW)
+            lock = item["lockCards"]
+            target = lock if field == "standard" else (
+                lock["overview"] if field in ("hfFilePath", "sha256") else lock["sheets"]["hair01"])
+            target[field] = value
+            self.manifest.write_text(json.dumps(item))
+            with self.subTest(field=field, value=value), patch.object(download, "urlopen") as fetch, \
+                    redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                download.main(self.args + ["--assets", "all"])
+            fetch.assert_not_called()
+            self.assertFalse(self.out.exists())
+
     def test_github_default_streams_once_and_filters(self):
         archive = self.archive([("skip.png", b"not selected"), ("../escape.png", PNG),
                                 ("metadata.jsonl", b"untrusted"), (ROW["hfFilePath"], PNG),
@@ -330,9 +523,10 @@ class DownloadTests(unittest.TestCase):
         with patch.object(download, "urlopen", return_value=archive) as fetch, redirect_stdout(io.StringIO()) as out:
             download.main(self.args + ["--heritage", "east_asian"])
         fetch.assert_called_once_with("https://github.com/joguray821/OpenCastingFaces/releases/download/"
-                                      "v1.0.0/OpenCastingFaces-v1.0.0-pngs.zip", timeout=60)
+                                      "v2.0.0/OpenCastingFaces-v2.0.0-portraits-160.zip", timeout=60)
         self.assertTrue(archive.closed)
         report = json.loads(out.getvalue())
+        self.assertEqual((report["assets"], report["count"], report["fileCount"]), ("portraits", 2, 2))
         self.assertEqual(report["source"], "github")
         self.assertEqual(report["files"], [ROW["hfFilePath"], "second.png"])
         self.assertEqual({p.relative_to(self.out).as_posix(): p.read_bytes()
@@ -455,6 +649,16 @@ class DownloadTests(unittest.TestCase):
             download.download_release([ROW], "https://example.invalid/a.zip", out)
         fetch.assert_not_called()
 
+    def test_overview_output_rejects_symlink_destination(self):
+        overview = ROW["lockCards"]["overview"]
+        target = self.out / overview["hfFilePath"]
+        target.parent.mkdir(parents=True)
+        target.symlink_to(self.out / "another.jpg")
+        with patch.object(download, "urlopen") as fetch, self.assertRaises(ValueError):
+            download.download(overview, "Example/Faces", self.out)
+        fetch.assert_not_called()
+        self.assertTrue(target.is_symlink())
+
 
 class WorkflowTests(unittest.TestCase):
     def check_graph(self, name, adapter):
@@ -517,7 +721,8 @@ class WorkflowTests(unittest.TestCase):
 class DistributionTests(unittest.TestCase):
     def test_preview_assets_and_budget(self):
         from PIL import Image
-        for name, size in (("matrix", (1920, 1440)), ("pillars", (1280, 2168))):
+        self.assertLess((ROOT / "assets/preview-lock-cards.webp").stat().st_size, 600_000)
+        for name, size in (("matrix", (1920, 1440)), ("pillars", (1280, 2168)), ("lock-cards", (2400, 1980))):
             with Image.open(ROOT / "assets" / f"preview-{name}.webp") as image:
                 self.assertEqual((image.format, image.size), ("WEBP", size))
                 self.assertFalse(image.getexif())

@@ -6,7 +6,7 @@
   "required": [
     "id", "identityVersion", "heritageGroup", "ethnicityRegion", "eraAesthetic",
     "skinFinish", "makeupTier", "hairColor", "hairStyle", "eyeColor", "archetype",
-    "geometry", "license", "hfFilePath", "sha256"
+    "geometry", "license", "hfFilePath", "sha256", "lockCards"
   ],
   "properties": {
     "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
@@ -40,9 +40,55 @@
     },
     "license": { "const": "CC-BY-4.0" },
     "hfFilePath": { "type": "string", "pattern": "^([A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\\.png$" },
-    "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" }
+    "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+    "lockCards": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["standard", "overview", "sheets"],
+      "properties": {
+        "standard": { "const": "texture-v3" },
+        "overview": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["hfFilePath", "sha256"],
+          "properties": {
+            "hfFilePath": { "type": "string", "pattern": "^([A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\\.jpg$" },
+            "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" }
+          }
+        },
+        "sheets": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["face01", "body01", "hair01"],
+          "properties": {
+            "face01": { "$ref": "#/$defs/lockSheet" },
+            "body01": { "$ref": "#/$defs/lockSheet" },
+            "hair01": { "$ref": "#/$defs/lockSheet" }
+          }
+        }
+      }
+    }
   },
   "$defs": {
+    "lockSheet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rawPath", "rawSha256", "cardPath", "cardSha256", "width", "height",
+        "sfaceMain", "sfaceMin", "status"
+      ],
+      "properties": {
+        "rawPath": { "$ref": "#/properties/hfFilePath" },
+        "rawSha256": { "$ref": "#/properties/sha256" },
+        "cardPath": { "$ref": "#/properties/hfFilePath" },
+        "cardSha256": { "$ref": "#/properties/sha256" },
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 },
+        "sfaceMain": { "type": "number", "minimum": -1, "maximum": 1 },
+        "sfaceMin": { "type": "number", "minimum": -1, "maximum": 1 },
+        "status": { "const": "PASS" }
+      }
+    },
     "tag": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
     "ratio": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }
   }

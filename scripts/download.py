@@ -1,9 +1,8 @@
-"""Select OpenCastingFaces portraits from a local or remote JSONL manifest."""
+"""Select OpenCastingFaces assets from a local or remote JSONL manifest."""
 import argparse
 import hashlib
 import json
 import re
-import shutil
 import tempfile
 from collections import Counter
 from contextlib import contextmanager
@@ -14,11 +13,19 @@ from zipfile import BadZipFile, ZipFile
 
 DEFAULT_REPO = "joguray821/OpenCastingFaces"
 DEFAULT_HF_REPO = "VibeGenLab/OpenCastingFaces"
-TAG = "v1.0.0"
-ARCHIVE = f"OpenCastingFaces-{TAG}-pngs.zip"
+TAG = "v2.0.0"
+ARCHIVES = {
+    "portraits": f"OpenCastingFaces-{TAG}-portraits-160.zip",
+    "lock-cards-raw": f"OpenCastingFaces-{TAG}-lock-cards-raw-480.zip",
+    "lock-cards-labeled": f"OpenCastingFaces-{TAG}-lock-cards-labeled-480.zip",
+    "overviews": f"OpenCastingFaces-{TAG}-overviews-160.zip",
+}
+MAX_FILE_SIZE = 32 * 1024**2
 PNG = b"\x89PNG\r\n\x1a\n"
+JPEG = b"\xff\xd8\xff"
 NAME = r"[A-Za-z0-9_-][A-Za-z0-9_.-]*"
-FILE = re.compile(rf"(?:{NAME}/)*{NAME}\.png")
+PNG_PATH = re.compile(rf"(?:{NAME}/)*{NAME}\.png")
+JPEG_PATH = re.compile(rf"(?:{NAME}/)*{NAME}\.jpg")
 
 
 def matches(row, heritage=None, era=None, hair=None):
@@ -29,7 +36,26 @@ def matches(row, heritage=None, era=None, hair=None):
                                  for key in ("hairColor", "hairStyle"))))
 
 
-def select_rows(lines, *, heritage=None, era=None, hair=None, limit=None):
+def asset_files(row, pack):
+    """Expose a single path/digest pair per file for both download sources."""
+    if pack == "portraits":
+        yield row
+        return
+    lock = row["lockCards"]
+    if lock["standard"] != "texture-v3":
+        raise ValueError("Invalid lock card standard")
+    if pack == "overviews":
+        yield lock["overview"]
+        return
+    prefix = {"lock-cards-raw": "raw", "lock-cards-labeled": "card"}[pack]
+    for key in ("face01", "body01", "hair01"):
+        sheet = lock["sheets"][key]
+        if sheet["status"] != "PASS":
+            raise ValueError(f"Unapproved sheet: {key}")
+        yield {"hfFilePath": sheet[prefix + "Path"], "sha256": sheet[prefix + "Sha256"]}
+
+
+def select_rows(lines, *, heritage=None, era=None, hair=None, limit=None, packs=("portraits",)):
     if limit is not None and limit < 0:
         raise ValueError("Limit must be nonnegative")
     selected, seen = [], set()
@@ -42,14 +68,17 @@ def select_rows(lines, *, heritage=None, era=None, hair=None, limit=None):
             row = json.loads(line)
             if not matches(row, heritage, era, hair):
                 continue
-            path = row["hfFilePath"]
-            if not FILE.fullmatch(path):
-                raise ValueError("Invalid PNG path")
-            if not re.fullmatch(r"[0-9a-fA-F]{64}", row["sha256"]):
-                raise ValueError("Invalid SHA-256 digest")
-            if path.casefold() in seen:
-                raise ValueError("Duplicate PNG path")
-            seen.add(path.casefold())
+            for pack in packs:
+                pattern = JPEG_PATH if pack == "overviews" else PNG_PATH
+                for asset in asset_files(row, pack):
+                    path = asset["hfFilePath"]
+                    if not pattern.fullmatch(path):
+                        raise ValueError(f"Invalid path for {pack}")
+                    if not re.fullmatch(r"[0-9a-fA-F]{64}", asset["sha256"]):
+                        raise ValueError("Invalid SHA-256 digest")
+                    if path.casefold() in seen:
+                        raise ValueError(f"Duplicate path: {path}")
+                    seen.add(path.casefold())
             selected.append(row)
         except (KeyError, AttributeError, TypeError, ValueError) as exc:
             raise ValueError(f"Metadata line {number}: {exc}") from exc
@@ -69,15 +98,18 @@ def open_source(source):
 def verified_copy(stream, destination, expected):
     """Check the original bytes before publishing a file, including on retries."""
     destination.parent.mkdir(parents=True, exist_ok=True)
-    header = stream.read(len(PNG))
-    if header != PNG:
-        raise ValueError(f"Missing PNG signature for {destination.name}")
+    magic = JPEG if destination.suffix == ".jpg" else PNG
+    header = stream.read(len(magic))
+    if header != magic:
+        raise ValueError(f"Invalid image signature for {destination.name}")
     digest = hashlib.sha256(header)
     with tempfile.TemporaryDirectory(dir=destination.parent) as folder:
-        pending = Path(folder) / "portrait.png"
+        pending = Path(folder) / "pending"
         with pending.open("wb") as temp:
             temp.write(header)
             for block in iter(lambda: stream.read(1024 * 1024), b""):
+                if temp.tell() + len(block) > MAX_FILE_SIZE:
+                    raise ValueError(f"Oversized file: {destination.name}")
                 digest.update(block)
                 temp.write(block)
         if digest.hexdigest() != expected.lower():
@@ -87,11 +119,12 @@ def verified_copy(stream, destination, expected):
 
 def destination(row, root):
     path = row["hfFilePath"]
-    if not FILE.fullmatch(path):
-        raise ValueError("Invalid PNG path")
+    if not (PNG_PATH.fullmatch(path) or JPEG_PATH.fullmatch(path)):
+        raise ValueError("Invalid image path")
     target = root / path
-    if not target.resolve().is_relative_to(root.resolve()):
-        raise ValueError("Destination escapes the output directory")
+    # replace() writes to the parent directory, even if the final name is a link.
+    if target.is_symlink() or not target.parent.resolve().is_relative_to(root.resolve()):
+        raise ValueError("Unsafe destination in the output directory")
     return target
 
 
@@ -108,9 +141,9 @@ def download(row, repo, root, use_hub=False):
         verified_copy(stream, target, row["sha256"])
 
 
-def release_url(release):
+def release_url(release, pack="portraits"):
     if re.fullmatch(rf"{NAME}/{NAME}", release):
-        return f"https://github.com/{release}/releases/download/{TAG}/{ARCHIVE}"
+        return f"https://github.com/{release}/releases/download/{TAG}/{ARCHIVES[pack]}"
     url = urlsplit(release)
     if (url.scheme != "https" or not url.hostname or url.username is not None
             or not url.path.lower().endswith(".zip") or url.fragment):
@@ -124,17 +157,20 @@ def download_release(rows, url, root):
         return
     targets = [(row, destination(row, root)) for row in rows]
     with tempfile.TemporaryDirectory() as directory:
-        path = Path(directory) / ARCHIVE
+        path = Path(directory) / "release.zip"
         with open_source(url) as source, path.open("wb") as output:
-            shutil.copyfileobj(source, output, 1024 * 1024)
+            for block in iter(lambda: source.read(1024 * 1024), b""):
+                if output.tell() + len(block) >= 2**31:
+                    raise ValueError("Archive must be smaller than 2 GiB")
+                output.write(block)
         with ZipFile(path) as archive:
             counts = Counter(archive.namelist())
             for row, _ in targets:
                 name = row["hfFilePath"]
-                if counts[name] != 1:
+                if counts[name] != 1 or archive.getinfo(name).orig_filename != name:
                     raise ValueError(f"Expected exactly one archive entry for {name}")
-                if archive.getinfo(name).file_size > 32 * 1024 * 1024:
-                    raise ValueError(f"Oversized portrait: {name}")
+                if archive.getinfo(name).file_size > MAX_FILE_SIZE:
+                    raise ValueError(f"Oversized file: {name}")
             for row, target in targets:
                 with archive.open(row["hfFilePath"]) as stream:
                     verified_copy(stream, target, row["sha256"])
@@ -143,6 +179,7 @@ def download_release(rows, url, root):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--metadata", default="metadata.jsonl", help="Local path or HTTP(S) URL")
+    parser.add_argument("--assets", choices=(*ARCHIVES, "all"), default="portraits")
     parser.add_argument("--source", choices=("github", "hf"),
                         help="Download source: github or hf (default: github).")
     parser.add_argument("--github-release", help="GitHub release as owner/name or a full ZIP URL.")
@@ -162,22 +199,31 @@ def main(argv=None):
     if args.hf_repo is not None and not re.fullmatch(rf"{NAME}/{NAME}", args.hf_repo):
         parser.error("--hf-repo must be owner/name")
     try:
+        packs = tuple(ARCHIVES) if args.assets == "all" else (args.assets,)
         repo = args.hf_repo or DEFAULT_HF_REPO
         if source == "github":
             repo = DEFAULT_REPO if args.github_release is None else args.github_release
-            url = release_url(repo)
+            if len(packs) > 1 and not re.fullmatch(rf"{NAME}/{NAME}", repo):
+                raise ValueError("--github-release requires owner/name for --assets all")
+            urls = {pack: release_url(repo, pack) for pack in packs}
             repo = repo.split("?")[0]
         with open_source(args.metadata) as lines:
             rows = select_rows(lines, heritage=args.heritage, era=args.era,
-                               hair=args.hair, limit=args.limit)
-        if not args.dry_run:
+                               hair=args.hair, limit=args.limit, packs=packs)
+        files = []
+        for pack in packs:
+            assets = [asset for row in rows for asset in asset_files(row, pack)]
+            files.extend(asset["hfFilePath"] for asset in assets)
+            if args.dry_run:
+                continue
             if source == "github":
-                download_release(rows, url, args.output)
+                download_release(assets, urls[pack], args.output)
             else:
-                for row in rows:
-                    download(row, repo, args.output, args.use_hub)
-        print(json.dumps({"source": source, "repo": repo, "dryRun": args.dry_run, "count": len(rows),
-                          "files": [r["hfFilePath"] for r in rows]}, indent=2))
+                for asset in assets:
+                    download(asset, repo, args.output, args.use_hub)
+        print(json.dumps({"assets": args.assets, "source": source, "repo": repo,
+                          "dryRun": args.dry_run, "count": len(rows),
+                          "fileCount": len(files), "files": files}, indent=2))
     except (OSError, ValueError, ImportError, BadZipFile, RuntimeError) as exc:
         parser.error(str(exc))
 
