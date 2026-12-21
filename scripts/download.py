@@ -13,10 +13,11 @@ from zipfile import BadZipFile, ZipFile
 
 DEFAULT_REPO = "joguray821/OpenCastingFaces"
 DEFAULT_HF_REPO = "VibeGenLab/OpenCastingFaces"
-TAG = "v2.1.0"
+TAG = "v3.0.0"
+PART_SIZE = 500
 LOCK_TAG = "v2.0.0"
 ARCHIVES = {
-    "portraits": (TAG, f"OpenCastingFaces-{TAG}-portraits-160.zip"),
+    "portraits": (TAG, f"OpenCastingFaces-{TAG}-portraits-part{{part}}-{PART_SIZE}.zip"),
     "lock-cards-raw": (LOCK_TAG, f"OpenCastingFaces-{LOCK_TAG}-lock-cards-raw-480.zip"),
     "lock-cards-labeled": (LOCK_TAG, f"OpenCastingFaces-{LOCK_TAG}-lock-cards-labeled-480.zip"),
     "overviews": (LOCK_TAG, f"OpenCastingFaces-{LOCK_TAG}-overviews-160.zip"),
@@ -29,11 +30,12 @@ PNG_PATH = re.compile(rf"(?:{NAME}/)*{NAME}\.png")
 JPEG_PATH = re.compile(rf"(?:{NAME}/)*{NAME}\.jpg")
 
 
-def matches(row, heritage=None, era=None, hair=None):
+def matches(row, heritage=None, era=None, hair=None, lock_cards_only=False):
     """Match exact heritage and era tags, and part of a hair color or style."""
-    return ((not heritage or heritage.casefold() == row["heritageGroup"].casefold())
-            and (not era or era.casefold() == row["eraAesthetic"].casefold())
-            and (not hair or any(hair.casefold() in row[key].casefold()
+    return ((not lock_cards_only or row.get("lockCards") is not None)
+            and (not heritage or heritage.casefold() == (row.get("heritageGroup") or "").casefold())
+            and (not era or era.casefold() == (row.get("eraAesthetic") or "").casefold())
+            and (not hair or any(hair.casefold() in (row.get(key) or "").casefold()
                                  for key in ("hairColor", "hairStyle"))))
 
 
@@ -43,6 +45,8 @@ def asset_files(row, pack):
         yield row
         return
     lock = row["lockCards"]
+    if lock is None:
+        return
     if lock["standard"] != "texture-v3":
         raise ValueError("Invalid lock card standard")
     if pack == "overviews":
@@ -56,10 +60,13 @@ def asset_files(row, pack):
         yield {"hfFilePath": sheet[prefix + "Path"], "sha256": sheet[prefix + "Sha256"]}
 
 
-def select_rows(lines, *, heritage=None, era=None, hair=None, limit=None, packs=("portraits",)):
+def select_indexed(lines, *, heritage=None, era=None, hair=None, limit=None,
+                   lock_cards_only=False, packs=("portraits",)):
+    """Keep each nonblank record's original position through filtering and limiting."""
     if limit is not None and limit < 0:
         raise ValueError("Limit must be nonnegative")
     selected, seen = [], set()
+    position = 0
     for number, line in enumerate(lines, 1):
         if len(selected) == limit:
             break
@@ -67,9 +74,13 @@ def select_rows(lines, *, heritage=None, era=None, hair=None, limit=None, packs=
             continue
         try:
             row = json.loads(line)
-            if not matches(row, heritage, era, hair):
+            index = position
+            position += 1
+            if not matches(row, heritage, era, hair, lock_cards_only):
                 continue
-            for pack in packs:
+            # Validate the entire selected record before any archive is requested.
+            local = set()
+            for pack in ARCHIVES:
                 pattern = JPEG_PATH if pack == "overviews" else PNG_PATH
                 for asset in asset_files(row, pack):
                     path = asset["hfFilePath"]
@@ -77,13 +88,19 @@ def select_rows(lines, *, heritage=None, era=None, hair=None, limit=None, packs=
                         raise ValueError(f"Invalid path for {pack}")
                     if not re.fullmatch(r"[0-9a-fA-F]{64}", asset["sha256"]):
                         raise ValueError("Invalid SHA-256 digest")
-                    if path.casefold() in seen:
+                    if path.casefold() in local or (pack in packs and path.casefold() in seen):
                         raise ValueError(f"Duplicate path: {path}")
-                    seen.add(path.casefold())
-            selected.append(row)
+                    local.add(path.casefold())
+                    if pack in packs:
+                        seen.add(path.casefold())
+            selected.append((index, row))
         except (KeyError, AttributeError, TypeError, ValueError) as exc:
             raise ValueError(f"Metadata line {number}: {exc}") from exc
     return selected
+
+
+def select_rows(lines, **filters):
+    return [row for _, row in select_indexed(lines, **filters)]
 
 
 @contextmanager
@@ -142,9 +159,12 @@ def download(row, repo, root, use_hub=False):
         verified_copy(stream, target, row["sha256"])
 
 
-def release_url(release, pack="portraits"):
+def release_url(release, pack="portraits", part=1):
     if re.fullmatch(rf"{NAME}/{NAME}", release):
         tag, filename = ARCHIVES[pack]
+        if pack == "portraits" and part not in (1, 2):
+            raise ValueError("Portrait index exceeds the two release parts")
+        filename = filename.format(part=part)
         return f"https://github.com/{release}/releases/download/{tag}/{filename}"
     url = urlsplit(release)
     if (url.scheme != "https" or not url.hostname or url.username is not None
@@ -190,6 +210,7 @@ def main(argv=None):
     parser.add_argument("--heritage", help="Exact heritageGroup")
     parser.add_argument("--era", help="Exact eraAesthetic")
     parser.add_argument("--hair", help="Substring of hairColor or hairStyle")
+    parser.add_argument("--lock-cards-only", action="store_true")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--use-hub", action="store_true", help="Download using the Hugging Face Hub client.")
     parser.add_argument("--dry-run", action="store_true", help="Read metadata only and print the selection")
@@ -205,25 +226,25 @@ def main(argv=None):
         repo = args.hf_repo or DEFAULT_HF_REPO
         if source == "github":
             repo = DEFAULT_REPO if args.github_release is None else args.github_release
-            if len(packs) > 1 and not re.fullmatch(rf"{NAME}/{NAME}", repo):
-                raise ValueError("--github-release requires owner/name for --assets all")
-            urls = {pack: release_url(repo, pack) for pack in packs}
-            repo = repo.split("?")[0]
+            release_url(repo)  # Validate overrides even for an empty selection.
         with open_source(args.metadata) as lines:
-            rows = select_rows(lines, heritage=args.heritage, era=args.era,
-                               hair=args.hair, limit=args.limit, packs=packs)
-        files = []
+            rows = select_indexed(lines, heritage=args.heritage, era=args.era, hair=args.hair,
+                                  limit=args.limit, lock_cards_only=args.lock_cards_only, packs=packs)
+        files, archives = [], {}
         for pack in packs:
-            assets = [asset for row in rows for asset in asset_files(row, pack)]
-            files.extend(asset["hfFilePath"] for asset in assets)
-            if args.dry_run:
-                continue
-            if source == "github":
-                download_release(assets, urls[pack], args.output)
-            else:
-                for asset in assets:
-                    download(asset, repo, args.output, args.use_hub)
-        print(json.dumps({"assets": args.assets, "source": source, "repo": repo,
+            for index, row in rows:
+                for asset in asset_files(row, pack):
+                    files.append(asset["hfFilePath"])
+                    if source == "github":
+                        # An explicit ZIP maps all requested files to a single URL.
+                        url = release_url(repo, pack, index // PART_SIZE + 1)
+                        archives.setdefault(url, []).append(asset)
+                    elif not args.dry_run:
+                        download(asset, repo, args.output, args.use_hub)
+        if not args.dry_run:
+            for url, assets in archives.items():
+                download_release(assets, url, args.output)
+        print(json.dumps({"assets": args.assets, "source": source, "repo": repo.split("?")[0],
                           "dryRun": args.dry_run, "count": len(rows),
                           "fileCount": len(files), "files": files}, indent=2))
     except (OSError, ValueError, ImportError, BadZipFile, RuntimeError) as exc:

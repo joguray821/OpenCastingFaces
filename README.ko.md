@@ -6,8 +6,8 @@
 
 실제 카메라로 촬영한 스튜디오 스타일의 합성 성인 여성 캐스팅 인물 이미지, 22개 뷰의 캐릭터 락 카드와 정체성 평가 도구를 제공합니다. 아시아 중심부터 글로벌 캐릭터까지 일관성을 유지하는 작업에 활용할 수 있습니다.
 
-[![Release](https://img.shields.io/badge/release-v2.1.0-blue)](https://github.com/joguray821/OpenCastingFaces/releases/tag/v2.1.0)
-[![Identities and views](https://img.shields.io/badge/identities-160%20%C2%B7%203%2C520%2B%20views-blue)](#at-a-glance)
+[![Release](https://img.shields.io/badge/release-v3.0.0-blue)](https://github.com/joguray821/OpenCastingFaces/releases/tag/v3.0.0)
+[![Identities and views](https://img.shields.io/badge/portraits-1%2C000%20%C2%B7%20160%20lock%20cards-blue)](#at-a-glance)
 [![Code license](https://img.shields.io/badge/code-MIT-green)](LICENSE)
 [![Data license](https://img.shields.io/badge/data-CC%20BY%204.0-green)](https://creativecommons.org/licenses/by/4.0/)
 [![Hugging Face](https://img.shields.io/badge/Hugging%20Face-VibeGenLab%2FOpenCastingFaces-yellow)](https://huggingface.co/datasets/VibeGenLab/OpenCastingFaces)
@@ -15,22 +15,22 @@
 
 [빠른 시작](#quickstart) · [락 카드](#character-lock-cards) · [ComfyUI 워크플로](#comfyui-workflows) · [검증 및 기하 지표](#verified-qa--geometry) · [Hugging Face 전체 데이터셋](https://huggingface.co/datasets/VibeGenLab/OpenCastingFaces) · [전체 1,500 캐릭터 플랫폼](#full-platform)
 
-![OpenCastingFaces v2.1.0](assets/preview-matrix.webp)
+![OpenCastingFaces v3.0.0](assets/preview-matrix.webp)
 
 </div>
 
 <a id="at-a-glance"></a>
 ## 한눈에 보기
 
-| | OpenCastingFaces v2.1.0 |
+| | OpenCastingFaces v3.0.0 |
 | :--- | :--- |
-| 인물 이미지 | 합성 성인 여성 정체성 160개, 85mm DSLR 다큐멘터리 스튜디오 플래시 스타일의 무손실 1024×1536 PNG |
+| 인물 이미지 | 가상의 성인 여성 1,000명의 무손실 1024×1536 스튜디오 캐스팅 PNG |
 | 캐릭터 락 카드 | 텍스트 없는 원본 시트 480장과 라벨이 있는 Texture-v3 시트 480장, 캐릭터당 각각 3장 |
 | 전체 보기 | 각각 22개 뷰를 결합한 JPEG 콘택트 시트 160장 |
-| 평가 | YuNet 5차원 정렬 및 SFace 정체성 벤치마크 CLI 도구 |
+| 평가 | YuNet 6개 필드 정렬 및 SFace 정체성 벤치마크 CLI 도구 |
 | 워크플로 | 가져올 수 있는 FLUX + PuLID 및 SDXL + IP-Adapter FaceID Plus V2 ComfyUI 워크플로 |
 
-160개 정체성은 모두 `identityVersion: 2`입니다. v2.1.0에서 인물 이미지 130장을 다시 촬영하고 v2 정체성 30개를 유지했습니다. v2.0.0 락 카드와 전체 보기는 변경되지 않았습니다.
+556장은 `identityVersion: 2`, 444장은 `identityVersion: 1`입니다. v2.1.0의 대표 캐릭터 160명은 같은 ID와 버전 2 인물 이미지를 유지하며 v2.0.0 락 카드와 전체 보기도 변경되지 않았습니다. 나머지 840명은 인물 이미지만 제공합니다(`lockCards: null`).
 
 <a id="quickstart"></a>
 ## 빠른 시작
@@ -43,7 +43,7 @@ cd OpenCastingFaces
 python scripts/download.py --heritage east_asian
 ```
 
-기본 GitHub 소스는 인물 이미지 압축 파일 전체를 다운로드한 후 일치하는 파일을 선택합니다. `--source hf`를 사용하면 선택한 파일을 개별적으로 가져옵니다. 압축을 푼 모든 파일은 메타데이터의 SHA-256과 대조합니다.
+기본 GitHub 소스는 선택에 필요한 인물 이미지 분할 압축 파일만 다운로드합니다. `--source hf`는 선택한 파일을 개별 다운로드합니다. 추출된 파일은 메타데이터의 SHA-256으로 검증합니다.
 
 ```bash
 python scripts/download.py --source hf --heritage east_asian --limit 10
@@ -51,6 +51,7 @@ python scripts/download.py --assets lock-cards-raw
 python scripts/download.py --assets lock-cards-labeled
 python scripts/download.py --assets overviews
 python scripts/download.py --assets all
+python scripts/download.py --lock-cards-only
 ```
 
 `--era` 또는 `--hair`로 추가 필터링할 수 있습니다. 옵션은 `python scripts/download.py --help`로 확인하세요.
@@ -63,7 +64,7 @@ from datasets import load_dataset
 dataset = load_dataset("VibeGenLab/OpenCastingFaces", split="train")
 item = dataset[0]
 print(item["id"], item["identityVersion"], item["heritageGroup"])
-print(item["geometry"], item["lockCards"]["standard"])
+print(item["geometry"], item["lockCards"])
 item["image"].save(f"{item['id']}.png")
 ```
 
@@ -87,15 +88,15 @@ item["image"].save(f"{item['id']}.png")
 
 ![아시아 중심 그룹 소개](assets/preview-pillars.webp)
 
-소개 이미지는 아시아 중심 워크플로에 중점을 둡니다. 다운로드 가능한 전체 데이터셋은 다음 160개 정체성으로 구성됩니다. 그룹은 편집상의 설명이며 실제 사람에 대한 인구통계학적 분류가 아닙니다.
+전체 데이터셋은 1,000명으로 동아시아 75%, 유럽 및 유라시아 혼합 25%입니다. 그룹은 편집상의 설명이며 실제 사람에 대한 인구통계학적 분류가 아닙니다.
 
 | 그룹 | `heritageGroup` | 정체성 수 |
 | :--- | :--- | ---: |
-| 동아시아 | `east_asian` | 64 |
-| 슬라브 및 동유럽 | `slavic_eastern_europe` | 40 |
-| 1970~80년대 이탈리아 / 지중해 | `italian_mediterranean` | 24 |
-| 1970~80년대 클래식 서양 | `classic_70s_80s_western` | 24 |
-| 유라시아 혼합 | `eurasian_mixed` | 8 |
+| 동아시아 | `east_asian` | 750 (75.0%) |
+| 슬라브 및 동유럽 | `slavic_eastern_europe` | 100 (10.0%) |
+| 1970~80년대 이탈리아 / 지중해 | `italian_mediterranean` | 55 (5.5%) |
+| 1970~80년대 클래식 서양 | `classic_70s_80s_western` | 71 (7.1%) |
+| 유라시아 혼합 | `eurasian_mixed` | 24 (2.4%) |
 
 <a id="comfyui-workflows"></a>
 ## ComfyUI 워크플로
@@ -108,9 +109,7 @@ item["image"].save(f"{item['id']}.png")
 <a id="verified-qa--geometry"></a>
 ## 검증 및 기하 지표
 
-무손실 인물 이미지 160장은 중립적인 `#d6dadf` 배경과 골지 조직의 두꺼운 면 소재 흰색 크루넥 티셔츠를 사용합니다. 모두 YuNet 5차원 정렬(`iodRatio`, `eyeYRatio`, `faceHRatio`, `bboxAspectWH`, 머리 기울기)을 통과했습니다. 측정된 `|headRollDeg| <= 2.47°`는 허용치 `<= 2.5°` 이내입니다.
-
-다시 촬영한 인물 이미지 130장의 앵커 대비 SFace 코사인 유사도 중앙값은 `0.8744`입니다. 인물 이미지 `12,720`쌍의 원본 해상도 SFace 코사인 유사도 최댓값은 `0.7680`입니다.
+인물 이미지 1,000장 모두 중립적인 `#d6dadf` 배경과 흰색 크루넥 티셔츠를 사용합니다. 각 레코드에는 측정된 YuNet 기하 필드 6개가 있으며, 최대 `|headRollDeg|`는 전체 4.43°, 대표 캐릭터 160명에서 2.47°입니다. 모든 레코드의 `proportionFlags`는 0이며 JSON Schema Draft 2020-12와 PyArrow(1,000 × 16) 검증을 통과했습니다. 기존 그룹의 선택적 외모 태그는 검사하지 않았습니다.
 
 | 락 시트 | 결과 | SFace 코사인 유사도 중앙값 |
 | :--- | :--- | ---: |
@@ -131,14 +130,16 @@ python scripts/eval_identity_sface.py --help
 | 호스트 | 내용 |
 | :--- | :--- |
 | [GitHub 저장소](https://github.com/joguray821/OpenCastingFaces) | 메타데이터, 스키마, 미리보기, 스크립트, 워크플로 및 문서 |
-| [GitHub Release v2.1.0](https://github.com/joguray821/OpenCastingFaces/releases/tag/v2.1.0) | 인물 이미지 압축 파일, 347 MB (`363,933,022`바이트) |
+| [GitHub Release v3.0.0](https://github.com/joguray821/OpenCastingFaces/releases/tag/v3.0.0) | 인물 이미지 각 500장의 분할 압축 파일 2개와 메타데이터 |
 | [GitHub Release v2.0.0](https://github.com/joguray821/OpenCastingFaces/releases/tag/v2.0.0) | 원본 시트(1.07 GB), 라벨 시트(1.01 GB), 전체 보기(96 MB) |
-| [Hugging Face](https://huggingface.co/datasets/VibeGenLab/OpenCastingFaces) | 전체 데이터셋 미러, `--source hf` 사용 |
+| [Hugging Face](https://huggingface.co/datasets/VibeGenLab/OpenCastingFaces) | 인물 이미지 1,000장과 160명분의 락 카드, 총 2,128개 파일; `--source hf` 사용 |
 
 <a id="metadata-schema"></a>
 ## 메타데이터 스키마
 
 `metadata.jsonl`의 각 행은 [`schema/metadata.schema.json`](schema/metadata.schema.json)에 따라 검증됩니다. 핵심 인물 필드 15개와 `lockCards`로 구성됩니다. 예시 값은 설명용입니다.
+
+인물 이미지만 있는 캐릭터의 `lockCards`는 명시적으로 `null`입니다. `python scripts/download.py --lock-cards-only`로 대표 캐릭터 160명을 선택할 수 있습니다.
 
 <details>
 <summary>메타데이터 예시와 필드 사전</summary>
@@ -225,41 +226,39 @@ python scripts/eval_identity_sface.py --help
 | `hairStyle` | `tag` | 헤어스타일 태그. |
 | `eyeColor` | `tag` | 눈동자 색 태그. |
 | `archetype` | `tag` | 시각적 캐스팅 원형 태그. |
-| `geometry` | `object` | 필수 5차원 정렬 지표: `iodRatio`, `eyeXRatio`, `eyeYRatio`, `faceHRatio`, `bboxAspectWH`, `headRollDeg`. |
+| `geometry` | `object` | 필수 측정 기하 지표 6개: `iodRatio`, `eyeXRatio`, `eyeYRatio`, `faceHRatio`, `bboxAspectWH`, `headRollDeg`. |
 | `license` | `"CC-BY-4.0"` | 고정된 데이터셋 라이선스 식별자. |
 | `hfFilePath` | `string` | 릴리스 압축 파일과 Hugging Face 미러 안의 스튜디오 인물 이미지 상대 `.png` 경로. |
 | `sha256` | 64자리 16진수 | 무손실 인물 PNG의 SHA-256 체크섬 (`^[a-fA-F0-9]{64}$`). |
-| `lockCards` | `object` | Texture-v3 3장 구성 캐릭터 락 카드 매니페스트: `standard` (`"texture-v3"`), `overview` (`hfFilePath`, `sha256`), `sheets` (`face01`, `body01`, `hair01`, 각각 `rawPath`, `rawSha256`, `cardPath`, `cardSha256`, `width`, `height`, `sfaceMain`, `sfaceMin`, `status` 포함). |
+| `lockCards` | `object` or `null` | Texture-v3 3장 구성 캐릭터 락 카드 매니페스트: `standard` (`"texture-v3"`), `overview` (`hfFilePath`, `sha256`), `sheets` (`face01`, `body01`, `hair01`, 각각 `rawPath`, `rawSha256`, `cardPath`, `cardSha256`, `width`, `height`, `sfaceMain`, `sfaceMin`, `status` 포함). |
 
 </details>
 
 <a id="releases"></a>
 ## 릴리스
 
-**v2.1.0**은 인물 이미지를 업데이트하며 **v2.0.0**은 변경되지 않은 락 카드와 전체 보기를 제공합니다.
+**v3.0.0** · 인물 이미지 1,000장 · 락 카드 160세트
 
 <details>
-<summary>v2.1.0 및 v2.0.0 릴리스 상세와 압축 파일</summary>
+<summary>v3.0.0 및 v2.0.0 다운로드 상세</summary>
 
-**v2.1.0:** 인물 이미지 130장을 정체성 버전 1에서 2로 다시 촬영하고 v2 정체성 30개를 유지했습니다. ID와 그룹 분포는 그대로입니다. 메타데이터에는 갱신된 기하 지표와 SHA-256, `skinFinish: "natural_clear"`, `makeupTier: "refined_daily"` 또는 `"classic_editorial"`이 기록됩니다.
+**v3.0.0**
 
-- `OpenCastingFaces-v2.1.0-portraits-160.zip` — 347 MB (`363,933,022` 바이트)
-- SHA-256: `cc07f6ea00905fee871ed8e49cdc166c47dc28eec56d9755b9986ff19396b513`
-
-**v2.0.0:** 3장 구성 Texture-v3 카드, 원본 및 라벨 형식, 22개 뷰 전체 보기를 도입했습니다. 시트 480장은 YuNet + SFace 검증과 시각 감사를 통과했습니다. 기존 최상위 메타데이터 필드 15개는 유지되었습니다.
-
+- `OpenCastingFaces-v3.0.0-portraits-part1-500.zip` — 1.01 GB (`1,011,022,573` bytes), SHA-256 `6043de30a61e44a3e17ea07d6e300962784850cc9f6ac335a844bb58dc056085`
+- `OpenCastingFaces-v3.0.0-portraits-part2-500.zip` — 1.14 GB (`1,139,137,061` bytes), SHA-256 `d8ce1e3483929a3b9d3d854d82fb30cf8ed997eaa6cf1ccc1a17a2daed8986e9`
+- `metadata.jsonl` — 824 KB (`824,187` bytes), SHA-256 `5234950afe45337c8fd1c05e0a364d38eb31dc9619b4fb428bc763007273de41`
 - `OpenCastingFaces-v2.0.0-lock-cards-raw-480.zip` — 1.07 GB
 - `OpenCastingFaces-v2.0.0-lock-cards-labeled-480.zip` — 1.01 GB
 - `OpenCastingFaces-v2.0.0-overviews-160.zip` — 96 MB
 
-다운로더는 각 압축 파일에 해당하는 릴리스를 사용합니다. 이전 v1.0.0과 v2.0.0 에셋도 GitHub Releases에서 계속 이용할 수 있습니다.
+다운로더는 변경되지 않은 락 카드 압축 파일을 v2.0.0에서 가져옵니다. v1.0.0, v2.0.0, v2.1.0도 GitHub Releases에서 이용할 수 있습니다.
 
 </details>
 
 <a id="full-platform"></a>
 ## 전체 1,500 캐릭터 플랫폼
 
-[VibeGenLab](https://vibegenlab.com/ko/)에서 사용 가능한 가상 캐릭터 1,500명, 자연광 룩북 4,500개, Texture-v3 캐릭터 락 카드 4,500장(캐릭터당 3장)을 살펴보고 스튜디오 워크플로도 선택할 수 있습니다.
+나머지 840명의 22개 뷰 락 카드는 [VibeGenLab](https://vibegenlab.com/ko/)에서 이용할 수 있습니다. 플랫폼에는 활성 캐릭터 1,500명과 자연광 룩북 4,500개 이상이 있습니다.
 
 <a id="ethical--synthetic-use-policy"></a>
 ## 윤리 및 합성 콘텐츠 사용 정책

@@ -1,4 +1,4 @@
-"""Offline toolkit checks and distribution checks for OpenCastingFaces v2.1.0."""
+"""Offline toolkit checks and distribution checks for OpenCastingFaces v3.0.0."""
 import base64
 import hashlib
 import io
@@ -28,7 +28,7 @@ PNG = base64.b64decode(
 )
 JPEG = b"\xff\xd8\xff\xe0overview\xff\xd9"
 SHEETS = {"face01": "FACE-01", "body01": "BODY-01", "hair01": "HAIR-01"}
-PACKS = {"portraits": 160, "lock-cards-raw": 480, "lock-cards-labeled": 480, "overviews": 160}
+PACKS = {"portraits": 1000, "lock-cards-raw": 480, "lock-cards-labeled": 480, "overviews": 160}
 ROW = {
     "id": "N0001", "identityVersion": 2, "heritageGroup": "east_asian",
     "ethnicityRegion": "east_asian_jp", "eraAesthetic": "modern_editorial",
@@ -62,30 +62,53 @@ class MetadataTests(unittest.TestCase):
     def setUp(self):
         self.schema = json.loads((ROOT / "schema/metadata.schema.json").read_text())
 
-    def test_v2_1_release_integrity(self):
+    def test_v3_release_integrity(self):
         from collections import Counter
         lines = (ROOT / "metadata.jsonl").read_text(encoding="ascii").splitlines()
-        self.assertEqual(len(lines), 160)
+        self.assertEqual(len(lines), 1000)
         rows = download.select_rows(lines)
-        self.assertEqual(len({r["id"] for r in rows}), 160)
-        self.assertEqual(len({r["sha256"] for r in rows}), 160)
-        self.assertEqual(sum("N1401" <= r["id"] <= "N1900" for r in rows), 130)
+        ids = [r["id"] for r in rows]
+        self.assertEqual(len(ids), 1000)
+        self.assertEqual(ids, sorted(set(ids)))
+        self.assertEqual(hashlib.sha256("".join(i + "\n" for i in ids).encode()).hexdigest(),
+                         "90c7043d03c61176db949b0c976a67846000d13a3133a447580f586404abad0f")
+        self.assertEqual(len({r["sha256"].lower() for r in rows}), 1000)
+        self.assertEqual(Counter(r["identityVersion"] for r in rows), {1: 444, 2: 556})
         self.assertEqual(Counter(r["heritageGroup"] for r in rows), {
-            "east_asian": 64, "slavic_eastern_europe": 40, "italian_mediterranean": 24,
-            "classic_70s_80s_western": 24, "eurasian_mixed": 8,
+            "east_asian": 750, "slavic_eastern_europe": 100, "italian_mediterranean": 55,
+            "classic_70s_80s_western": 71, "eurasian_mixed": 24,
         })
+        nulls = Counter()
         for row in rows:
             self.assertEqual(row.keys(), ROW.keys())
             self.assertEqual(row["geometry"].keys(), ROW["geometry"].keys())
-            self.assertEqual(row["identityVersion"], 2)
-            if "N1401" <= row["id"] <= "N1900":
-                self.assertEqual((row["skinFinish"], row["makeupTier"]), ("natural_clear", "refined_daily"))
-                self.assertNotEqual(row["eraAesthetic"], "classic_porcelain_editorial")
+            self.assertTrue(all(math.isfinite(n) for n in row["geometry"].values()))
             self.assertRegex(row["id"], r"^N[0-9]{4}$")
             self.assertEqual(row["hfFilePath"], f"portraits/{row['id']}.png")
             for key in ("ethnicityRegion", "eraAesthetic", "skinFinish", "makeupTier",
                         "hairColor", "hairStyle", "eyeColor", "archetype"):
-                self.assertRegex(row[key], r"^[a-z0-9]+(_[a-z0-9]+)*$")
+                if row[key] is None:
+                    self.assertIsNone(row["lockCards"])
+                    self.assertLess(row["id"], "N1401")
+                    nulls[key] += 1
+                else:
+                    self.assertRegex(row[key], r"^[a-z0-9]+(_[a-z0-9]+)*$")
+        self.assertEqual(nulls, dict(ethnicityRegion=489, hairColor=546, hairStyle=546,
+                                     eyeColor=546, skinFinish=546, makeupTier=546))
+
+    def test_v2_1_lines_are_byte_identical(self):
+        lines = (ROOT / "metadata.jsonl").read_bytes().splitlines(keepends=True)
+        frozen = [line for line in lines if json.loads(line)["lockCards"] is not None]
+        self.assertEqual(len(frozen), 160)
+        self.assertEqual(hashlib.sha256(b"".join(frozen)).hexdigest(),
+                         "c390aad4e5e2a34971dcff7663420c2b615cb779bda6880a5de69ab3b57c49fe")
+        rows = list(map(json.loads, frozen))
+        self.assertEqual(sum("N1401" <= r["id"] <= "N1900" for r in rows), 130)
+        for row in rows:
+            self.assertEqual(row["identityVersion"], 2)
+            if "N1401" <= row["id"] <= "N1900":
+                self.assertEqual((row["skinFinish"], row["makeupTier"]), ("natural_clear", "refined_daily"))
+                self.assertNotEqual(row["eraAesthetic"], "classic_porcelain_editorial")
             for key, low, high in (("iodRatio", .186, .208), ("eyeYRatio", .395, .432),
                                    ("faceHRatio", .345, .415), ("bboxAspectWH", .69, .79),
                                    ("headRollDeg", -2.5, 2.5)):
@@ -93,7 +116,8 @@ class MetadataTests(unittest.TestCase):
 
     def test_v2_0_lock_cards_and_id_order_are_unchanged(self):
         rows = list(map(json.loads, (ROOT / "metadata.jsonl").read_bytes().splitlines()))
-        frozen = json.dumps([[r["id"], r["lockCards"]] for r in rows], sort_keys=True, separators=(",", ":"))
+        frozen = json.dumps([[r["id"], r["lockCards"]] for r in rows if r["lockCards"] is not None],
+                            sort_keys=True, separators=(",", ":"))
         self.assertEqual(hashlib.sha256(frozen.encode()).hexdigest(),
                          "81b0e95a18f19cb8e15b7653c4e3acdd97cee42fe7128dbecb130cc3ba2c8128")
 
@@ -101,9 +125,12 @@ class MetadataTests(unittest.TestCase):
         digests = set()
         for row in map(json.loads, (ROOT / "metadata.jsonl").read_bytes().splitlines()):
             uid, lock = row["id"], row["lockCards"]
+            digests.add(row["sha256"])
+            if lock is None:
+                continue
             self.assertEqual(lock["standard"], "texture-v3")
             self.assertEqual(lock["overview"]["hfFilePath"], f"lock-cards/overviews/{uid}_LOCK-SHEET_overview.jpg")
-            digests.update([row["sha256"], lock["overview"]["sha256"]])
+            digests.add(lock["overview"]["sha256"])
             self.assertEqual(lock["sheets"].keys(), SHEETS.keys())
             for key, tag in SHEETS.items():
                 sheet = lock["sheets"][key]
@@ -113,7 +140,7 @@ class MetadataTests(unittest.TestCase):
                 for field in ("sfaceMain", "sfaceMin"):
                     self.assertTrue(-1 <= sheet[field] <= 1)
                 digests.update([sheet["rawSha256"], sheet["cardSha256"]])
-        self.assertEqual(len({d.lower() for d in digests}), 1280)
+        self.assertEqual(len({d.lower() for d in digests}), 2120)
 
     def test_schema_contract(self):
         self.assertEqual(self.schema["$schema"], "https://json-schema.org/draft/2020-12/schema")
@@ -173,6 +200,15 @@ for item in invalid:
             ("geometry", dict(ROW["geometry"], headRollDeg=-91)),
         )]
         invalid.extend({k: v for k, v in ROW.items() if k != key} for key in ROW)
+        nullable = {"ethnicityRegion", "eraAesthetic", "skinFinish", "makeupTier", "hairColor",
+                    "hairStyle", "eyeColor", "archetype", "lockCards"}
+        for key in nullable:
+            ref = "lockCards" if key == "lockCards" else "tag"
+            self.assertEqual(self.schema["properties"][key],
+                             {"oneOf": [{"$ref": f"#/$defs/{ref}"}, {"type": "null"}]})
+        invalid.extend(dict(ROW, **{key: None}) for key in ROW.keys() - nullable)
+        invalid.extend(dict(ROW, geometry=dict(ROW["geometry"], **{key: None})) for key in ROW["geometry"])
+        invalid.extend(dict(ROW, hairColor=value) for value in ("", "Dark", "dark-brown", "x__y", 3))
         lock = ROW["lockCards"]
         for path in ((), ("overview",), ("sheets",), ("sheets", "face01")):
             obj = lock
@@ -200,6 +236,7 @@ for item in invalid:
         import importlib.util
         executable = sys.executable if importlib.util.find_spec("jsonschema") else "python3"
         records = list(map(json.loads, (ROOT / "metadata.jsonl").read_bytes().splitlines()))
+        records.append(dict(ROW, **dict.fromkeys(nullable)))
         result = subprocess.run([executable, "-B", "-c", program], capture_output=True, text=True,
                                 input=json.dumps([self.schema, ROW, invalid, records]), timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -395,12 +432,12 @@ class DownloadTests(unittest.TestCase):
         return data
 
     def test_full_manifest_dry_run_counts(self):
-        for pack, count in {**PACKS, "all": 1280}.items():
+        for pack, count in {**PACKS, "all": 2120}.items():
             with self.subTest(pack=pack), patch.object(download, "urlopen") as fetch, \
                     redirect_stdout(io.StringIO()) as out:
                 download.main(["--metadata", str(ROOT / "metadata.jsonl"), "--assets", pack, "--dry-run"])
                 result = json.loads(out.getvalue())
-                self.assertEqual(result["count"], 160)
+                self.assertEqual(result["count"], 1000)
                 self.assertEqual(result["fileCount"], count)
                 self.assertEqual(len(set(result["files"])), count)
                 fetch.assert_not_called()
@@ -418,8 +455,9 @@ class DownloadTests(unittest.TestCase):
             packs = list(PACKS) if mode == "all" else [mode]
             urls = []
             for pack in packs:
-                tag = "v2.1.0" if pack == "portraits" else "v2.0.0"
-                filename = f"OpenCastingFaces-{tag}-{pack}-{PACKS[pack]}.zip"
+                tag = "v3.0.0" if pack == "portraits" else "v2.0.0"
+                suffix = "portraits-part1-500" if pack == "portraits" else f"{pack}-{PACKS[pack]}"
+                filename = f"OpenCastingFaces-{tag}-{suffix}.zip"
                 urls.append(f"https://github.com/A/B/releases/download/{tag}/{filename}")
                 self.assertEqual(download.release_url("A/B", pack), urls[-1])
             archives = [self.archive(bodies[p].items()) for p in packs]
@@ -466,19 +504,109 @@ class DownloadTests(unittest.TestCase):
                 self.assertEqual({p: (self.out / p).read_bytes() for p in result["files"]}, files)
                 self.assertEqual((http.call_count, hub.hf_hub_download.call_count), (0, 8) if use_hub else (8, 0))
 
-    def test_single_zip_url_is_never_used_for_all(self):
+    def test_single_zip_url_redacts_query(self):
         url = "https://example.invalid/cards.zip?signature=example"
         name = ROW["lockCards"]["overview"]["hfFilePath"]
         with patch.object(download, "urlopen", return_value=self.archive([(name, JPEG)])) as fetch, \
                 redirect_stdout(io.StringIO()) as out:
             args = self.args + ["--github-release", url, "--limit", "1", "--assets"]
-            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-                download.main(args + ["all", "--dry-run"])
-            fetch.assert_not_called()
             download.main(args + ["overviews"])
             fetch.assert_called_once_with(url, timeout=60)
             self.assertEqual(json.loads(out.getvalue())["repo"], url.split("?")[0])
             self.assertEqual((self.out / name).read_bytes(), JPEG)
+
+    def test_portrait_parts_use_manifest_positions(self):
+        # The two matching records straddle the split, with a blank line before them.
+        filler = dict(ROW, lockCards=None, hairStyle=None, hairColor=None)
+        before = dict(filler, hfFilePath="before.png", hairStyle="waves")
+        after = dict(before, heritageGroup="eurasian_mixed", hfFilePath="after.png")
+        self.manifest.write_text("\n" + (json.dumps(filler) + "\n") * 499
+                                 + json.dumps(before) + "\n" + json.dumps(after) + "\n")
+        prefix = "https://github.com/A/B/releases/download/v3.0.0/OpenCastingFaces-v3.0.0-portraits-"
+        names = {1: "before.png", 2: "after.png"}
+        for filters, parts in ((["--limit", "1"], [1]), (["--heritage", "eurasian_mixed", "--limit", "1"], [2]),
+                               ([], [1, 2])):
+            archives = [self.archive([(names[i], PNG)]) for i in parts]
+            with self.subTest(parts=parts), patch.object(download, "urlopen", side_effect=archives) as fetch, \
+                    redirect_stdout(io.StringIO()) as out:
+                download.main(self.args + ["--github-release", "A/B", "--hair", "waves"] + filters)
+                self.assertEqual([c.args[0] for c in fetch.call_args_list],
+                                 [prefix + f"part{i}-500.zip" for i in parts])
+                self.assertEqual(json.loads(out.getvalue())["files"], [names[i] for i in parts])
+                for i in parts:
+                    self.assertEqual((self.out / names[i]).read_bytes(), PNG)
+        url = "https://example.invalid/combined.zip"
+        archive = self.archive([(name, PNG) for name in names.values()])
+        with patch.object(download, "urlopen", return_value=archive) as fetch, redirect_stdout(io.StringIO()):
+            download.main(self.args + ["--github-release", url, "--hair", "waves"])
+            fetch.assert_called_once_with(url, timeout=60)
+
+    def test_nullable_filters_and_empty_card_packs(self):
+        row = dict(ROW, lockCards=None, hairStyle=None, hairColor=None, eraAesthetic=None)
+        self.assertTrue(download.matches(row))
+        self.assertFalse(download.matches(row, hair="brown"))
+        self.assertFalse(download.matches(row, era="modern_editorial"))
+        self.assertFalse(download.matches(row, lock_cards_only=True))
+        self.assertTrue(download.matches(ROW, lock_cards_only=True))
+        self.manifest.write_text(json.dumps(row))
+        for pack in ("lock-cards-raw", "lock-cards-labeled", "overviews"):
+            self.assertEqual(list(download.asset_files(row, pack)), [])
+            with patch.object(download, "urlopen") as fetch, redirect_stdout(io.StringIO()) as out:
+                download.main(self.args + ["--assets", pack])
+                self.assertEqual(json.loads(out.getvalue())["fileCount"], 0)
+                fetch.assert_not_called()
+
+    def test_lock_cards_only_cli(self):
+        for mode, count in (("portraits", 160), ("all", 1280)):
+            report = json.loads(cli("download.py", "--metadata", str(ROOT / "metadata.jsonl"),
+                                    "--assets", mode, "--lock-cards-only", "--dry-run"))
+            self.assertEqual((report["count"], report["fileCount"]), (160, count))
+            self.assertEqual(report["files"][0], "portraits/N0601.png")
+
+    def test_full_release_routes_mixed_rows(self):
+        args = ["--metadata", str(ROOT / "metadata.jsonl"), "--assets", "all"]
+        with patch.object(download, "download_release") as release, redirect_stdout(io.StringIO()):
+            download.main(args)
+            self.assertEqual([(call.args[1].rsplit("/", 1)[1], len(call.args[0]))
+                              for call in release.call_args_list], [
+                ("OpenCastingFaces-v3.0.0-portraits-part1-500.zip", 500),
+                ("OpenCastingFaces-v3.0.0-portraits-part2-500.zip", 500),
+                ("OpenCastingFaces-v2.0.0-lock-cards-raw-480.zip", 480),
+                ("OpenCastingFaces-v2.0.0-lock-cards-labeled-480.zip", 480),
+                ("OpenCastingFaces-v2.0.0-overviews-160.zip", 160),
+            ])
+        with patch.object(download, "download") as hf, redirect_stdout(io.StringIO()) as out:
+            download.main(args + ["--source", "hf"])
+            self.assertEqual(hf.call_count, 2120)
+            self.assertEqual([call.args[0]["hfFilePath"] for call in hf.call_args_list],
+                             json.loads(out.getvalue())["files"])
+
+    def test_single_zip_all_mixed_rows(self):
+        row = dict(ROW, lockCards=None, hfFilePath="portrait.png")
+        self.manifest.write_text(json.dumps(row) + "\n" + self.lines[1])
+        files = {"portrait.png": PNG, ROW["hfFilePath"]: PNG, ROW["lockCards"]["overview"]["hfFilePath"]: JPEG}
+        for tag in SHEETS.values():
+            files[f"lock-cards/raw/N0001_{tag}_raw.png"] = PNG + tag.encode()
+            files[f"lock-cards/cards/N0001_{tag}_card.png"] = PNG + tag.encode() + b"card"
+        url = "https://example.invalid/all.zip"
+        with patch.object(download, "urlopen", return_value=self.archive(files.items())) as fetch, \
+                redirect_stdout(io.StringIO()) as out:
+            download.main(self.args + ["--github-release", url, "--assets", "all"])
+            fetch.assert_called_once_with(url, timeout=60)
+            self.assertEqual(json.loads(out.getvalue())["fileCount"], 9)
+            self.assertEqual({p: (self.out / p).read_bytes() for p in files}, files)
+
+    def test_malformed_card_rejected_even_when_requesting_portraits(self):
+        item = deepcopy(ROW)
+        item["lockCards"]["sheets"]["body01"]["cardSha256"] = "xyz"
+        self.manifest.write_text(json.dumps(dict(ROW, lockCards=None, hfFilePath="first.png"))
+                                 + "\n" + json.dumps(item))
+        for source in ("github", "hf"):
+            with patch.object(download, "urlopen") as fetch, redirect_stderr(io.StringIO()) as err, \
+                    self.assertRaises(SystemExit):
+                download.main(self.args + ["--source", source])
+            self.assertIn("SHA-256", err.getvalue())
+            fetch.assert_not_called()
 
     def test_bad_signatures_and_digests_do_not_replace_files(self):
         for ext, good, wrong in (("jpg", JPEG, PNG), ("png", PNG, JPEG)):
@@ -531,7 +659,7 @@ class DownloadTests(unittest.TestCase):
         with patch.object(download, "urlopen", return_value=archive) as fetch, redirect_stdout(io.StringIO()) as out:
             download.main(self.args + ["--heritage", "east_asian"])
         fetch.assert_called_once_with("https://github.com/joguray821/OpenCastingFaces/releases/download/"
-                                      "v2.1.0/OpenCastingFaces-v2.1.0-portraits-160.zip", timeout=60)
+                                      "v3.0.0/OpenCastingFaces-v3.0.0-portraits-part1-500.zip", timeout=60)
         self.assertTrue(archive.closed)
         report = json.loads(out.getvalue())
         self.assertEqual((report["assets"], report["count"], report["fileCount"]), ("portraits", 2, 2))

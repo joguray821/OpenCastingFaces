@@ -6,8 +6,8 @@
 
 合成成年女性选角肖像，采用真实相机摄影棚风格；提供 22 视图角色锁定卡与身份评估工具，适用于亚洲角色优先及全球角色一致性工作流。
 
-[![Release](https://img.shields.io/badge/release-v2.1.0-blue)](https://github.com/joguray821/OpenCastingFaces/releases/tag/v2.1.0)
-[![Identities and views](https://img.shields.io/badge/identities-160%20%C2%B7%203%2C520%2B%20views-blue)](#at-a-glance)
+[![Release](https://img.shields.io/badge/release-v3.0.0-blue)](https://github.com/joguray821/OpenCastingFaces/releases/tag/v3.0.0)
+[![Identities and views](https://img.shields.io/badge/portraits-1%2C000%20%C2%B7%20160%20lock%20cards-blue)](#at-a-glance)
 [![Code license](https://img.shields.io/badge/code-MIT-green)](LICENSE)
 [![Data license](https://img.shields.io/badge/data-CC%20BY%204.0-green)](https://creativecommons.org/licenses/by/4.0/)
 [![Hugging Face](https://img.shields.io/badge/Hugging%20Face-VibeGenLab%2FOpenCastingFaces-yellow)](https://huggingface.co/datasets/VibeGenLab/OpenCastingFaces)
@@ -15,22 +15,22 @@
 
 [快速开始](#quickstart) · [角色锁定卡](#character-lock-cards) · [ComfyUI 工作流](#comfyui-workflows) · [验证与几何指标](#verified-qa--geometry) · [Hugging Face 完整开源库](https://huggingface.co/datasets/VibeGenLab/OpenCastingFaces) · [完整 1,500 角色平台](#full-platform)
 
-![OpenCastingFaces v2.1.0](assets/preview-matrix.webp)
+![OpenCastingFaces v3.0.0](assets/preview-matrix.webp)
 
 </div>
 
 <a id="at-a-glance"></a>
 ## 概览
 
-| | OpenCastingFaces v2.1.0 |
+| | OpenCastingFaces v3.0.0 |
 | :--- | :--- |
-| 肖像 | 160 个合成成年女性身份；无损 1024×1536 PNG，采用 85mm DSLR 纪实摄影棚闪光灯风格 |
+| 肖像 | 1,000 个虚构成年女性身份；无损 1024×1536 摄影棚选角 PNG |
 | 角色锁定卡 | 480 张无文字原始图和 480 张带标签的 Texture-v3 图，每个角色各三张 |
 | 总览图 | 160 张 JPEG 联系表，每张组合 22 个视图 |
-| 评估 | YuNet 五维对齐和 SFace 身份基准测试命令行工具 |
+| 评估 | YuNet 六项对齐和 SFace 身份基准测试命令行工具 |
 | 工作流 | 可导入的 FLUX + PuLID 和 SDXL + IP-Adapter FaceID Plus V2 ComfyUI 工作流 |
 
-全部 160 个身份均为 `identityVersion: 2`：v2.1.0 重新拍摄了 130 张肖像，保留 30 个 v2 身份。v2.0.0 锁定卡和总览图保持不变。
+其中 556 张为 `identityVersion: 2`，444 张为 `identityVersion: 1`。v2.1.0 的 160 个旗舰身份保留相同 ID 和版本 2 肖像；其 v2.0.0 锁定卡和总览图保持不变。其余 840 个身份仅提供肖像（`lockCards: null`）。
 
 <a id="quickstart"></a>
 ## 快速开始
@@ -43,7 +43,7 @@ cd OpenCastingFaces
 python scripts/download.py --heritage east_asian
 ```
 
-默认 GitHub 来源会先下载完整肖像压缩包，再筛选匹配文件。使用 `--source hf` 可逐个获取选定文件。每个解压文件都会与元数据中的 SHA-256 核对。
+默认 GitHub 来源只下载筛选结果所需的肖像压缩分卷；`--source hf` 可逐个获取选定文件。解压文件会与元数据中的 SHA-256 核对。
 
 ```bash
 python scripts/download.py --source hf --heritage east_asian --limit 10
@@ -51,6 +51,7 @@ python scripts/download.py --assets lock-cards-raw
 python scripts/download.py --assets lock-cards-labeled
 python scripts/download.py --assets overviews
 python scripts/download.py --assets all
+python scripts/download.py --lock-cards-only
 ```
 
 可使用 `--era` 或 `--hair` 进一步筛选；运行 `python scripts/download.py --help` 查看选项。
@@ -63,7 +64,7 @@ from datasets import load_dataset
 dataset = load_dataset("VibeGenLab/OpenCastingFaces", split="train")
 item = dataset[0]
 print(item["id"], item["identityVersion"], item["heritageGroup"])
-print(item["geometry"], item["lockCards"]["standard"])
+print(item["geometry"], item["lockCards"])
 item["image"].save(f"{item['id']}.png")
 ```
 
@@ -87,15 +88,15 @@ item["image"].save(f"{item['id']}.png")
 
 ![亚洲角色优先的分组展示](assets/preview-pillars.webp)
 
-展示侧重亚洲角色优先工作流；完整可下载数据集包含以下 160 个身份。分组是编辑性描述，并非对真实人群的人口统计分类。
+完整数据集包含 1,000 个身份：75% 东亚、25% 欧洲／欧亚混合。分组是编辑性描述，并非对真实人群的人口统计分类。
 
 | 分组 | `heritageGroup` | 身份数 |
 | :--- | :--- | ---: |
-| 东亚 | `east_asian` | 64 |
-| 斯拉夫及东欧 | `slavic_eastern_europe` | 40 |
-| 1970–80 年代意大利 / 地中海 | `italian_mediterranean` | 24 |
-| 1970–80 年代经典西方 | `classic_70s_80s_western` | 24 |
-| 欧亚混合 | `eurasian_mixed` | 8 |
+| 东亚 | `east_asian` | 750 (75.0%) |
+| 斯拉夫及东欧 | `slavic_eastern_europe` | 100 (10.0%) |
+| 1970–80 年代意大利 / 地中海 | `italian_mediterranean` | 55 (5.5%) |
+| 1970–80 年代经典西方 | `classic_70s_80s_western` | 71 (7.1%) |
+| 欧亚混合 | `eurasian_mixed` | 24 (2.4%) |
 
 <a id="comfyui-workflows"></a>
 ## ComfyUI 工作流
@@ -108,9 +109,7 @@ item["image"].save(f"{item['id']}.png")
 <a id="verified-qa--geometry"></a>
 ## 验证与几何指标
 
-160 张无损肖像使用中性 `#d6dadf` 背景和罗纹厚棉白色圆领 T 恤。全部通过 YuNet 五维对齐（`iodRatio`、`eyeYRatio`、`faceHRatio`、`bboxAspectWH` 和头部横滚）检查：测得 `|headRollDeg| <= 2.47°`，在 `<= 2.5°` 容差内。
-
-130 张重拍肖像的锚点 SFace 余弦相似度中位数为 `0.8744`。在 `12,720` 对肖像中，原生分辨率下 SFace 余弦相似度最高为 `0.7680`。
+全部 1,000 张肖像使用中性 `#d6dadf` 背景和白色圆领 T 恤。每条记录均含六项实测 YuNet 几何字段；全部肖像的最大 `|headRollDeg|` 为 4.43°，160 个旗舰身份为 2.47°。全部记录的 `proportionFlags` 均为零，并通过 JSON Schema Draft 2020-12 和 PyArrow（1,000 × 16）验证。旧角色组的可选外观标签未逐项检查。
 
 | 锁定图 | 结果 | SFace 余弦相似度中位数 |
 | :--- | :--- | ---: |
@@ -131,14 +130,16 @@ python scripts/eval_identity_sface.py --help
 | 托管位置 | 内容 |
 | :--- | :--- |
 | [GitHub 仓库](https://github.com/joguray821/OpenCastingFaces) | 元数据、模式、预览、脚本、工作流和文档 |
-| [GitHub Release v2.1.0](https://github.com/joguray821/OpenCastingFaces/releases/tag/v2.1.0) | 肖像压缩包，347 MB（`363,933,022` 字节） |
+| [GitHub Release v3.0.0](https://github.com/joguray821/OpenCastingFaces/releases/tag/v3.0.0) | 两个各含 500 张肖像的压缩分卷及元数据 |
 | [GitHub Release v2.0.0](https://github.com/joguray821/OpenCastingFaces/releases/tag/v2.0.0) | 原始图（1.07 GB）、带标签图（1.01 GB）及总览图（96 MB） |
-| [Hugging Face](https://huggingface.co/datasets/VibeGenLab/OpenCastingFaces) | 完整数据集镜像；使用 `--source hf` |
+| [Hugging Face](https://huggingface.co/datasets/VibeGenLab/OpenCastingFaces) | 1,000 张肖像及 160 个角色的锁定卡；共 2,128 个文件；使用 `--source hf` |
 
 <a id="metadata-schema"></a>
 ## 元数据模式
 
 `metadata.jsonl` 的每一行均按 [`schema/metadata.schema.json`](schema/metadata.schema.json) 验证：15 个核心肖像字段及 `lockCards`。示例值仅供说明。
+
+仅有肖像的身份，其 `lockCards` 明确为 `null`。使用 `python scripts/download.py --lock-cards-only` 筛选 160 个旗舰身份。
 
 <details>
 <summary>元数据示例和字段字典</summary>
@@ -225,41 +226,39 @@ python scripts/eval_identity_sface.py --help
 | `hairStyle` | `tag` | 发型标签。 |
 | `eyeColor` | `tag` | 眼睛颜色标签。 |
 | `archetype` | `tag` | 视觉选角原型标签。 |
-| `geometry` | `object` | 必需的五维对齐指标：`iodRatio`、`eyeXRatio`、`eyeYRatio`、`faceHRatio`、`bboxAspectWH`、`headRollDeg`。 |
+| `geometry` | `object` | 必需的六项实测几何指标：`iodRatio`、`eyeXRatio`、`eyeYRatio`、`faceHRatio`、`bboxAspectWH`、`headRollDeg`。 |
 | `license` | `"CC-BY-4.0"` | 固定数据集许可标识。 |
 | `hfFilePath` | `string` | 发布压缩包和 Hugging Face 镜像内摄影棚肖像的相对 `.png` 路径。 |
 | `sha256` | 64 位十六进制 | 无损肖像 PNG 的 SHA-256 校验值（`^[a-fA-F0-9]{64}$`）。 |
-| `lockCards` | `object` | Texture-v3 三张角色锁定卡清单：`standard`（`"texture-v3"`）、`overview`（`hfFilePath`、`sha256`）及 `sheets`（`face01`、`body01`、`hair01`，每项包含 `rawPath`、`rawSha256`、`cardPath`、`cardSha256`、`width`、`height`、`sfaceMain`、`sfaceMin`、`status`）。 |
+| `lockCards` | `object` or `null` | Texture-v3 三张角色锁定卡清单：`standard`（`"texture-v3"`）、`overview`（`hfFilePath`、`sha256`）及 `sheets`（`face01`、`body01`、`hair01`，每项包含 `rawPath`、`rawSha256`、`cardPath`、`cardSha256`、`width`、`height`、`sfaceMain`、`sfaceMin`、`status`）。 |
 
 </details>
 
 <a id="releases"></a>
 ## 发布版本
 
-**v2.1.0** 更新肖像；**v2.0.0** 提供保持不变的锁定卡和总览图。
+**v3.0.0** · 1,000 张肖像 · 160 套锁定卡
 
 <details>
-<summary>v2.1.0 和 v2.0.0 发布详情及压缩包</summary>
+<summary>v3.0.0 与 v2.0.0 下载详情</summary>
 
-**v2.1.0：**130 张肖像从身份版本 1 重拍至版本 2；保留 30 个 v2 身份。ID 和分组分布不变。肖像元数据记录更新后的几何指标和 SHA-256，以及 `skinFinish: "natural_clear"` 和 `makeupTier: "refined_daily"` 或 `"classic_editorial"`。
+**v3.0.0**
 
-- `OpenCastingFaces-v2.1.0-portraits-160.zip` — 347 MB (`363,933,022` 字节)
-- SHA-256: `cc07f6ea00905fee871ed8e49cdc166c47dc28eec56d9755b9986ff19396b513`
-
-**v2.0.0：**引入三张一组的 Texture-v3 卡片、原始及带标签格式和 22 视图总览图。480 张图通过 YuNet + SFace 验证及视觉审核。原有 15 个顶层元数据字段保留。
-
+- `OpenCastingFaces-v3.0.0-portraits-part1-500.zip` — 1.01 GB (`1,011,022,573` bytes), SHA-256 `6043de30a61e44a3e17ea07d6e300962784850cc9f6ac335a844bb58dc056085`
+- `OpenCastingFaces-v3.0.0-portraits-part2-500.zip` — 1.14 GB (`1,139,137,061` bytes), SHA-256 `d8ce1e3483929a3b9d3d854d82fb30cf8ed997eaa6cf1ccc1a17a2daed8986e9`
+- `metadata.jsonl` — 824 KB (`824,187` bytes), SHA-256 `5234950afe45337c8fd1c05e0a364d38eb31dc9619b4fb428bc763007273de41`
 - `OpenCastingFaces-v2.0.0-lock-cards-raw-480.zip` — 1.07 GB
 - `OpenCastingFaces-v2.0.0-lock-cards-labeled-480.zip` — 1.01 GB
 - `OpenCastingFaces-v2.0.0-overviews-160.zip` — 96 MB
 
-下载器为每个压缩包使用对应版本。更早的 v1.0.0 和 v2.0.0 资产仍可在 GitHub Releases 获取。
+下载器从 v2.0.0 获取保持不变的锁定卡压缩包。v1.0.0、v2.0.0 和 v2.1.0 仍可在 GitHub Releases 获取。
 
 </details>
 
 <a id="full-platform"></a>
 ## 完整 1,500 角色平台
 
-访问 [VibeGenLab](https://vibegenlab.com/) 查看 1,500 个活跃虚构角色、4,500 套自然光造型样片和 4,500 张 Texture-v3 角色锁定卡（每个角色三张），并可选用摄影棚工作流。
+其余 840 个身份的 22 视图锁定卡也可在 [VibeGenLab](https://vibegenlab.com/) 获取；平台共有 1,500 个活跃角色和 4,500+ 套自然光造型样片。
 
 <a id="ethical--synthetic-use-policy"></a>
 ## 伦理与合成内容使用政策

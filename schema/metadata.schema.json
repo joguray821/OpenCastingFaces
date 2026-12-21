@@ -17,14 +17,14 @@
         "classic_70s_80s_western", "eurasian_mixed"
       ]
     },
-    "ethnicityRegion": { "$ref": "#/$defs/tag" },
-    "eraAesthetic": { "$ref": "#/$defs/tag" },
-    "skinFinish": { "$ref": "#/$defs/tag" },
-    "makeupTier": { "$ref": "#/$defs/tag" },
-    "hairColor": { "$ref": "#/$defs/tag" },
-    "hairStyle": { "$ref": "#/$defs/tag" },
-    "eyeColor": { "$ref": "#/$defs/tag" },
-    "archetype": { "$ref": "#/$defs/tag" },
+    "ethnicityRegion": { "oneOf": [{ "$ref": "#/$defs/tag" }, { "type": "null" }] },
+    "eraAesthetic": { "oneOf": [{ "$ref": "#/$defs/tag" }, { "type": "null" }] },
+    "skinFinish": { "oneOf": [{ "$ref": "#/$defs/tag" }, { "type": "null" }] },
+    "makeupTier": { "oneOf": [{ "$ref": "#/$defs/tag" }, { "type": "null" }] },
+    "hairColor": { "oneOf": [{ "$ref": "#/$defs/tag" }, { "type": "null" }] },
+    "hairStyle": { "oneOf": [{ "$ref": "#/$defs/tag" }, { "type": "null" }] },
+    "eyeColor": { "oneOf": [{ "$ref": "#/$defs/tag" }, { "type": "null" }] },
+    "archetype": { "oneOf": [{ "$ref": "#/$defs/tag" }, { "type": "null" }] },
     "geometry": {
       "type": "object",
       "additionalProperties": false,
@@ -41,6 +41,9 @@
     "license": { "const": "CC-BY-4.0" },
     "hfFilePath": { "type": "string", "pattern": "^([A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\\.png$" },
     "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+    "lockCards": { "oneOf": [{ "$ref": "#/$defs/lockCards" }, { "type": "null" }] }
+  },
+  "$defs": {
     "lockCards": {
       "type": "object",
       "additionalProperties": false,
@@ -67,9 +70,7 @@
           }
         }
       }
-    }
-  },
-  "$defs": {
+    },
     "lockSheet": {
       "type": "object",
       "additionalProperties": false,
@@ -89,7 +90,7 @@
         "status": { "const": "PASS" }
       }
     },
-    "tag": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+    "tag": { "type": "string", "pattern": "^[a-z0-9]+(_[a-z0-9]+)*$" },
     "ratio": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }
   }
 }
