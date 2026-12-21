@@ -2,6 +2,8 @@
 
 # OpenCastingFaces
 
+**English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
+
 Synthetic female casting portraits in a real-camera studio style, 22-view Character Lock Cards, and identity evaluation tools for Asian-first and global consistent-character workflows.
 
 [![Release](https://img.shields.io/badge/release-v2.1.0-blue)](https://github.com/joguray821/OpenCastingFaces/releases/tag/v2.1.0)
@@ -11,7 +13,7 @@ Synthetic female casting portraits in a real-camera studio style, 22-view Charac
 [![Hugging Face](https://img.shields.io/badge/Hugging%20Face-VibeGenLab%2FOpenCastingFaces-yellow)](https://huggingface.co/datasets/VibeGenLab/OpenCastingFaces)
 [![Platform](https://img.shields.io/badge/platform-VibeGenLab-purple)](https://vibegenlab.com/en/)
 
-[Quickstart](#quickstart) · [Lock Cards](#character-lock-cards) · [ComfyUI](#comfyui-workflows) · [Benchmarks & QA](#verified-qa--geometry) · [Full 1,500-Face Platform](#full-platform)
+[Quickstart](#quickstart) · [Lock Cards](#character-lock-cards) · [ComfyUI](#comfyui-workflows) · [Benchmarks & QA](#verified-qa--geometry) · [Hugging Face Dataset](https://huggingface.co/datasets/VibeGenLab/OpenCastingFaces) · [Full 1,500-Face Platform](#full-platform)
 
 ![OpenCastingFaces v2.1.0 Photorealistic Casting Matrix](assets/preview-matrix.webp)
 
@@ -51,7 +53,7 @@ python scripts/download.py --assets all
 
 Filter further with `--era` or `--hair`; run `python scripts/download.py --help` for options.
 
-Load the Hugging Face dataset with Python:
+Load the [VibeGenLab/OpenCastingFaces](https://huggingface.co/datasets/VibeGenLab/OpenCastingFaces) dataset with Python:
 
 ```python
 from datasets import load_dataset
