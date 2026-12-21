@@ -1,4 +1,4 @@
-"""Offline toolkit checks and distribution checks for OpenCastingFaces v2.0.0."""
+"""Offline toolkit checks and distribution checks for OpenCastingFaces v2.1.0."""
 import base64
 import hashlib
 import io
@@ -62,18 +62,25 @@ class MetadataTests(unittest.TestCase):
     def setUp(self):
         self.schema = json.loads((ROOT / "schema/metadata.schema.json").read_text())
 
-    def test_release_manifest(self):
+    def test_v2_1_release_integrity(self):
         from collections import Counter
         lines = (ROOT / "metadata.jsonl").read_text(encoding="ascii").splitlines()
         self.assertEqual(len(lines), 160)
         rows = download.select_rows(lines)
         self.assertEqual(len({r["id"] for r in rows}), 160)
         self.assertEqual(len({r["sha256"] for r in rows}), 160)
+        self.assertEqual(sum("N1401" <= r["id"] <= "N1900" for r in rows), 130)
         self.assertEqual(Counter(r["heritageGroup"] for r in rows), {
             "east_asian": 64, "slavic_eastern_europe": 40, "italian_mediterranean": 24,
             "classic_70s_80s_western": 24, "eurasian_mixed": 8,
         })
         for row in rows:
+            self.assertEqual(row.keys(), ROW.keys())
+            self.assertEqual(row["geometry"].keys(), ROW["geometry"].keys())
+            self.assertEqual(row["identityVersion"], 2)
+            if "N1401" <= row["id"] <= "N1900":
+                self.assertEqual((row["skinFinish"], row["makeupTier"]), ("natural_clear", "refined_daily"))
+                self.assertNotEqual(row["eraAesthetic"], "classic_porcelain_editorial")
             self.assertRegex(row["id"], r"^N[0-9]{4}$")
             self.assertEqual(row["hfFilePath"], f"portraits/{row['id']}.png")
             for key in ("ethnicityRegion", "eraAesthetic", "skinFinish", "makeupTier",
@@ -84,14 +91,11 @@ class MetadataTests(unittest.TestCase):
                                    ("headRollDeg", -2.5, 2.5)):
                 self.assertTrue(low <= row["geometry"][key] <= high, (row["id"], key))
 
-    def test_v1_fields_and_order_are_unchanged(self):
+    def test_v2_0_lock_cards_and_id_order_are_unchanged(self):
         rows = list(map(json.loads, (ROOT / "metadata.jsonl").read_bytes().splitlines()))
-        for row in rows:
-            del row["lockCards"]
-            self.assertEqual(len(row), 15)
-        original = "".join(json.dumps(row, separators=(",", ":")) + "\n" for row in rows)
-        self.assertEqual(hashlib.sha256(original.encode()).hexdigest(),
-                         "e686cb2210174dec647e6f31b7ba7c63eade322fc0d662721413a10269418a08")
+        frozen = json.dumps([[r["id"], r["lockCards"]] for r in rows], sort_keys=True, separators=(",", ":"))
+        self.assertEqual(hashlib.sha256(frozen.encode()).hexdigest(),
+                         "81b0e95a18f19cb8e15b7653c4e3acdd97cee42fe7128dbecb130cc3ba2c8128")
 
     def test_all_lock_cards(self):
         digests = set()
@@ -412,8 +416,12 @@ class DownloadTests(unittest.TestCase):
         }
         for mode in (*PACKS, "all"):
             packs = list(PACKS) if mode == "all" else [mode]
-            urls = [f"https://github.com/A/B/releases/download/v2.0.0/OpenCastingFaces-v2.0.0-{p}-{PACKS[p]}.zip"
-                    for p in packs]
+            urls = []
+            for pack in packs:
+                tag = "v2.1.0" if pack == "portraits" else "v2.0.0"
+                filename = f"OpenCastingFaces-{tag}-{pack}-{PACKS[pack]}.zip"
+                urls.append(f"https://github.com/A/B/releases/download/{tag}/{filename}")
+                self.assertEqual(download.release_url("A/B", pack), urls[-1])
             archives = [self.archive(bodies[p].items()) for p in packs]
             target = self.out / mode
             with self.subTest(mode=mode), patch.object(download, "urlopen", side_effect=archives) as fetch, \
@@ -523,7 +531,7 @@ class DownloadTests(unittest.TestCase):
         with patch.object(download, "urlopen", return_value=archive) as fetch, redirect_stdout(io.StringIO()) as out:
             download.main(self.args + ["--heritage", "east_asian"])
         fetch.assert_called_once_with("https://github.com/joguray821/OpenCastingFaces/releases/download/"
-                                      "v2.0.0/OpenCastingFaces-v2.0.0-portraits-160.zip", timeout=60)
+                                      "v2.1.0/OpenCastingFaces-v2.1.0-portraits-160.zip", timeout=60)
         self.assertTrue(archive.closed)
         report = json.loads(out.getvalue())
         self.assertEqual((report["assets"], report["count"], report["fileCount"]), ("portraits", 2, 2))

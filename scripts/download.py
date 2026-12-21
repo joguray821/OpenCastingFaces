@@ -13,12 +13,13 @@ from zipfile import BadZipFile, ZipFile
 
 DEFAULT_REPO = "joguray821/OpenCastingFaces"
 DEFAULT_HF_REPO = "VibeGenLab/OpenCastingFaces"
-TAG = "v2.0.0"
+TAG = "v2.1.0"
+LOCK_TAG = "v2.0.0"
 ARCHIVES = {
-    "portraits": f"OpenCastingFaces-{TAG}-portraits-160.zip",
-    "lock-cards-raw": f"OpenCastingFaces-{TAG}-lock-cards-raw-480.zip",
-    "lock-cards-labeled": f"OpenCastingFaces-{TAG}-lock-cards-labeled-480.zip",
-    "overviews": f"OpenCastingFaces-{TAG}-overviews-160.zip",
+    "portraits": (TAG, f"OpenCastingFaces-{TAG}-portraits-160.zip"),
+    "lock-cards-raw": (LOCK_TAG, f"OpenCastingFaces-{LOCK_TAG}-lock-cards-raw-480.zip"),
+    "lock-cards-labeled": (LOCK_TAG, f"OpenCastingFaces-{LOCK_TAG}-lock-cards-labeled-480.zip"),
+    "overviews": (LOCK_TAG, f"OpenCastingFaces-{LOCK_TAG}-overviews-160.zip"),
 }
 MAX_FILE_SIZE = 32 * 1024**2
 PNG = b"\x89PNG\r\n\x1a\n"
@@ -143,7 +144,8 @@ def download(row, repo, root, use_hub=False):
 
 def release_url(release, pack="portraits"):
     if re.fullmatch(rf"{NAME}/{NAME}", release):
-        return f"https://github.com/{release}/releases/download/{TAG}/{ARCHIVES[pack]}"
+        tag, filename = ARCHIVES[pack]
+        return f"https://github.com/{release}/releases/download/{tag}/{filename}"
     url = urlsplit(release)
     if (url.scheme != "https" or not url.hostname or url.username is not None
             or not url.path.lower().endswith(".zip") or url.fragment):

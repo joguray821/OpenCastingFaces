@@ -17,28 +17,32 @@ pretty_name: OpenCastingFaces (VibeGenLab Open Subset)
 
 # OpenCastingFaces (VibeGenLab Open Subset)
 
-`OpenCastingFaces` (`v2.0.0`) is an open-source dataset of **160** permanent fictional adult female identities (`130` v1 + `30` v2 upgraded identities) released by **[VibeGenLab](https://vibegenlab.com/en/)**. Every subject is 100% synthetic—unrelated to any real person—with standardized studio references for consistent-character generation (`FLUX + PuLID`, `IP-Adapter`, `InstantID`, `LoRA`, `Kontekst`, and multi-view lookbook pipelines).
+`OpenCastingFaces` (`v2.1.0`) is a dataset of **160** permanent fictional adult female identities released by **[VibeGenLab](https://vibegenlab.com/en/)**. The synthetic portraits and reference sheets support consistent-character workflows.
 
-Building on `v1.0.0` (whose 160 lossless `1024×1536` neutral-gray studio portraits are preserved 100%), `v2.0.0` adds **480 full Texture-v3 Character Lock Card sheets** (`3` sheets / `22` views per character) in both text-free raw training and editorial labeled formats, plus `160` 22-view overview JPEGs.
+## What's New in v2.1.0
+
+- **Portraits:** 130 of 160 portraits, covering the open-subset characters in the `N1401`–`N1900` cohort, were re-shot from `identityVersion: 1` to `2`. The remaining 30 v2 identities are retained from `v1.0.0`/`v2.0.0`, so all 160 identities are now v2. Permanent IDs and cohort distribution are unchanged.
+- **Studio texture:** The portraits replace matte, airbrushed polish with an unretouched 85mm full-frame DSLR documentary studio-flash look: fine skin pores, subtle specular sheen, hydrated sheer lips, wispy flyaway hairs, and ribbed heavy-cotton crew-neck T-shirts against the same neutral `#d6dadf` backdrop.
+- **Portrait QA:** All 160 lossless `1024×1536` PNGs pass strict five-dimension YuNet geometry alignment (`iodRatio`, `eyeYRatio`, `faceHRatio`, `bboxAspectWH`, and head roll); measured `|headRollDeg| <= 2.47°` against a `<= 2.5°` tolerance. All 130 re-shot portraits were checked against their character anchors with OpenCV SFace (median cosine similarity `0.8744`). The full audit of `12,720` portrait pairs found a maximum native-resolution SFace cosine similarity of `0.7680`.
+- **Metadata:** Updated records use `identityVersion: 2`, `skinFinish: "natural_clear"`, `makeupTier: "refined_daily"` or `"classic_editorial"` (replacing `"classic_porcelain_editorial"`), and fresh `geometry` and `sha256` values.
+- **Retained references:** All 480 Texture-v3 `FACE-01`, `BODY-01`, and `HAIR-01` sheets in raw and labeled formats and all 160 22-view overview JPEGs from `v2.0.0` remain unchanged and referenced in `metadata.jsonl`. `assets/preview-matrix.webp` and `assets/preview-pillars.webp` were regenerated from v2.1.0 portraits; `assets/preview-lock-cards.webp` is retained.
 
 ## Dataset Highlights
 
-- **Preserved Studio Portrait Baseline (`v1.0` / `v2.0.0`)**: `160` lossless `1024×1536` neutral `#d6dadf` studio portraits (`OpenCastingFaces-v2.0.0-portraits-160.zip`, `298 MB`), aligned across 5 geometry dimensions (`|headRollDeg| <= 2.14°`, roll angle `<= 3°`), `spotScore = 0`, and max pairwise SFace cosine similarity `0.6938` across `12,720` pairs.
+- **Studio Portraits (`v2.1.0`)**: 160 lossless `1024×1536` PNGs against a neutral `#d6dadf` backdrop. All pass five-dimension YuNet alignment, with measured `|headRollDeg| <= 2.47°` and tolerance `<= 2.5°`. The 130 re-shot portraits have a median anchor SFace cosine similarity of `0.8744`; the maximum native-resolution similarity across `12,720` pairs is `0.7680`.
 - **New Texture-v3 3-Sheet Character Lock Cards (`v2.0.0`, 22 views per character)**:
   - **`FACE-01` (8-angle head turnaround)**: Front, 3/4 left/right, profile left/right, slight up/down, and expression reference — `160/160` PASS, median SFace cosine similarity `0.8648` (range `0.7317–0.9344`).
   - **`BODY-01` (6-view full-body proportion turnaround)**: Fitted studio basics with standardized ~7.5-head athletic-slender `170cm` editorial proportions — `160/160` PASS, median SFace cosine similarity `0.7905`.
   - **`HAIR-01` (8-hairstyle identity matrix)**: Facial invariance test across 8 studio hairstyles — `160/160` PASS, median SFace cosine similarity `0.8285`.
   - **100% QA Pass Rate**: All `480` sheets pass automated YuNet + SFace identity consistency verification and full visual audit on the Texture-v3 studio photography standard (natural skin micro-texture, studio lighting, zero plastic smoothing).
-- **Release Archives (`v2.0.0` on GitHub Releases & Hugging Face Mirror)**:
-  - `OpenCastingFaces-v2.0.0-portraits-160.zip`: `160` lossless `1024×1536` studio portraits (`298 MB`)
-  - `OpenCastingFaces-v2.0.0-lock-cards-raw-480.zip`: `480` text-free `1536×1024` Texture-v3 PNG sheets (`1.07 GB`) for LoRA / IP-Adapter / PuLID / Kontekst / multi-view training
-  - `OpenCastingFaces-v2.0.0-lock-cards-labeled-480.zip`: `480` editorial labeled Texture-v3 PNG sheets (`1.01 GB`) with panel header & angle-label framing (`1554×1186` for `FACE-01` & `HAIR-01`, `1536×1132` for `BODY-01`) for art direction, casting bibles, and human inspection
-  - `OpenCastingFaces-v2.0.0-overviews-160.zip`: `160` 22-view JPEG contact sheets (`96 MB`) combining all 3 sheets per character
-  - `SHA256SUMS.txt` (`v1.0.0` archive remains available on GitHub Releases for backward compatibility)
+- **Release Archives**:
+  - GitHub Release `v2.1.0`: `OpenCastingFaces-v2.1.0-portraits-160.zip`, `347 MB` (`363,933,022` bytes), SHA-256 `cc07f6ea00905fee871ed8e49cdc166c47dc28eec56d9755b9986ff19396b513`.
+  - GitHub Release `v2.0.0`: unchanged `OpenCastingFaces-v2.0.0-lock-cards-raw-480.zip` (`1.07 GB`), `OpenCastingFaces-v2.0.0-lock-cards-labeled-480.zip` (`1.01 GB`), and `OpenCastingFaces-v2.0.0-overviews-160.zip` (`96 MB`).
+  - `scripts/download.py` fetches each archive from its respective GitHub Release, or assets directly from Hugging Face via `--source hf`. Prior `v1.0.0` and `v2.0.0` archives remain available on GitHub Releases for reproducibility.
 - **Zero Real-Person Likeness**: 100% synthetic adult identities with zero portrait-rights or GDPR ambiguity.
 - **Subset Composition (`160` Identities across 5 `heritageGroup` cohorts)**:
   - `64` East Asian editorial (`east_asian`)
-  - `40` Slavic / Eastern European porcelain glamour (`slavic_eastern_europe`)
+  - `40` Slavic & Eastern European editorial (`slavic_eastern_europe`)
   - `24` 1970s–80s Italian / Mediterranean cinema (`italian_mediterranean`)
   - `24` 1970s–80s Classic Western / French cinema (`classic_70s_80s_western`)
   - `8` Eurasian mixed (`eurasian_mixed`)
@@ -50,7 +54,7 @@ Building on `v1.0.0` (whose 160 lossless `1024×1536` neutral-gray studio portra
 The companion GitHub repository ([`https://github.com/joguray821/OpenCastingFaces`](https://github.com/joguray821/OpenCastingFaces)) provides a lightweight clone containing:
 
 - `metadata.jsonl`, `schema/metadata.schema.json`, and compact WebP previews (`preview-lock-cards.webp`, `preview-matrix.webp`, `preview-pillars.webp`)
-- `scripts/download.py` CLI to download and SHA-256 verify `v2.0.0` portraits, raw lock sheets, labeled lock sheets, or overview JPEGs from GitHub Releases (default `--source github`) or Hugging Face (`--source hf`), with heritage, era, and hair filtering
+- `scripts/download.py` CLI to download and SHA-256 verify `v2.1.0` portraits, raw lock sheets, labeled lock sheets, or overview JPEGs from GitHub Releases (default `--source github`) or Hugging Face (`--source hf`), with heritage, era, and hair filtering
 - `scripts/align_casting.py` for YuNet-based 5-dimension framing alignment on custom inputs
 - `scripts/eval_identity_sface.py` for SFace-based same-person consistency benchmarking
 - `workflows/comfyui-flux-pulid-lookbook.json`: **FLUX + PuLID** consistent-face natural-light lookbook workflow
@@ -81,17 +85,17 @@ Each entry in `metadata.jsonl` preserves all 15 `v1.0` top-level fields and adds
 
 ## Quickstart
 
-### CLI (GitHub Releases `v2.0.0` default, or Hugging Face mirror)
+### CLI (GitHub Releases `v2.1.0` portraits by default, or Hugging Face mirror)
 
 ```bash
 git clone https://github.com/joguray821/OpenCastingFaces.git
 cd OpenCastingFaces
 
-python scripts/download.py                                # portraits (default, v2.0.0)
+python scripts/download.py                                # portraits (default, v2.1.0)
 python scripts/download.py --assets lock-cards-raw        # 480 text-free PNG lock sheets
 python scripts/download.py --assets lock-cards-labeled    # 480 labeled PNG lock sheets
 python scripts/download.py --assets overviews             # 160 22-view overview JPEGs
-python scripts/download.py --assets all                   # full v2.0.0 bundle
+python scripts/download.py --assets all                   # full v2.1.0 bundle
 python scripts/download.py --source hf --assets lock-cards-raw --heritage east_asian --limit 10
 
 # Align custom references & benchmark same-person identity consistency
