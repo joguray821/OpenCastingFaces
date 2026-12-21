@@ -2,6 +2,14 @@
 
 Curated, geometry-aligned synthetic female casting portraits, 22-view Texture-v3 Character Lock Cards, and identity-consistency evaluation tools by **[VibeGenLab](https://vibegenlab.com/en/)**.
 
+
+[![Release](https://img.shields.io/github/v/release/joguray821/OpenCastingFaces?label=release&color=7c5cff)](https://github.com/joguray821/OpenCastingFaces/releases)
+[![Dataset](https://img.shields.io/badge/identities-160%20%C2%B7%20480%20lock%20cards-blue)](https://github.com/joguray821/OpenCastingFaces/releases)
+[![QA](https://img.shields.io/badge/YuNet%2BSFace%20QA-480%2F480%20PASS-green)](#whats-new-in-v200)
+[![License](https://img.shields.io/github/license/joguray821/OpenCastingFaces?color=orange)](LICENSE)
+
+**⬇ [Download v2.0.0 from Releases](https://github.com/joguray821/OpenCastingFaces/releases)** — 160 identities · 480 Texture-v3 lock-card sheets · 100% synthetic, no real people.
+
 ![Texture-v3 3-Sheet Character Lock Cards](assets/preview-lock-cards.webp)
 
 ![Hero Comparison Matrix](assets/preview-matrix.webp)
